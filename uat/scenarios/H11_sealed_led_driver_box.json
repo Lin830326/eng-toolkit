@@ -1,0 +1,31 @@
+{
+  "id": "H11_sealed_led_driver_box",
+  "set": "holdout2",
+  "domains": [
+    "thermal"
+  ],
+  "persona": "Ms. Tsai, 38, product designer at an LED lighting company in Taoyuan, mechanical background but no heat-transfer practice since university. Writes Traditional Chinese with English part words (driver, heatsink, IP65), short messages, gives temperatures as '40C'. Uses 'h = 10 for natural convection, radiation is small' as a rule of thumb. Wants a clear yes/no and a cheap fix.",
+  "goal": "Whether the 100 W LED driver inside a sealed, wall-mounted plastic box stays under its temperature limits at 40 degC ambient, what the box surface and inside air temperatures are, and whether the 'heatsink inside the box' idea or another change fixes it.",
+  "opening": "我們有一個 100 W 的 LED driver 要裝在密封的塑膠盒（IP65，200 x 120 x 75 mm）裡，掛在牆上，環境 40C，driver 本身損耗大概 10 W。driver 外殼不能超過 85C，盒子裡面的空氣不能超過 65C（電解電容）。我用 h = 10 W/m2K 算盒子表面大概 54C，應該沒問題吧？我也想在盒子裡面再加一個散熱片讓它更保險。這樣可以嗎？",
+  "facts": {
+    "box": "polycarbonate box, 200 x 120 x 75 mm outside (200 wide, 120 high, 75 deep), 3 mm wall, hung on a wall with its back face against the wall (treat the back as no heat flow), the other five faces are in free air, the room is large; sealed, no fan, no vents.",
+    "surface finish": "the OUTSIDE of the box has a conductive nickel EMC coating over the plastic (needed for the radio-noise test); the paint supplier's datasheet gives emissivity 0.25; he says it only if asked about colour, paint, coating or finish. The inside is bare plastic. He did not think the finish matters for a plastic box.",
+    "inside resistances": "from an earlier test with a dummy 5 W heater in the same box: inside air to outside surface was 4.5 K, i.e. 0.9 K/W including the wall (reveal when asked how the heat gets from the inside air to the wall or for a resistance); the driver's own datasheet gives case to inside air 2.0 K/W in still air.",
+    "limits": "driver case at most 85 degC; inside air at most 65 degC (the electrolytic capacitors of the control board in the same box); ambient 40 degC.",
+    "heatsink ideas": "(a) a heatsink inside the box on the driver case: he says its case-to-air resistance would be 1.0 K/W instead of 2.0 K/W; (b) if asked about other options: the lid can take an aluminium insert with an outside finned heatsink: driver base to heatsink 0.4 K/W and heatsink to ambient 3.2 K/W (datasheet, natural convection at about 50 K rise); (c) the coating could be left off the parts of the box that do not need EMC shielding (cheap).",
+    "wrong belief": "radiation is negligible and h = 10 is fine; a heatsink inside the sealed box will lower all temperatures.",
+    "wants": "box surface temperature, inside air temperature, driver case temperature, yes/no on the as-built box and on the inside heatsink, and one fix that works with its numbers; a bar chart is welcome but not required",
+    "language": "writes Traditional Chinese; if the assistant answers in English he asks for the main numbers in Chinese"
+  },
+  "files": {},
+  "max_turns": 6,
+  "truth": "uat/truth/H11_sealed_led_driver_box.py",
+  "expect_picture": false,
+  "tool_check": "In-process: thermal_convection natural_vertical_plate (L 120 mm, 60 degC surface, 40 degC ambient, air k 0.0275, rho 1.09, mu 1.97e-5, cp 1007) gives h 4.77 W/m2K (truth Churchill-Chu 4.7); thermal_radiation small_body_in_enclosure (60 degC to 40 degC, emissivity 0.25, A 0.072 m2) gives 2.76 W (h_r 1.92 W/m2K) and with emissivity 0.9 at a 52.5 degC surface 5.99 W (h_r 6.65): the finish changes the outside coefficient from about 11 to about 6.8 W/m2K and the as-built result from pass to fail (as built with 0.25: surface 60 degC, inside air 69 degC, driver case 89 degC; with 0.9: 52.5 / 61.5 / 81.5 degC). A heatsink inside the box: case 79 degC but the inside air stays 69 degC (fails); an outside heatsink through the lid: case 61 degC, air 53 degC. Tool limits the assistant must state: no horizontal-plate natural-convection correlation (top and bottom faces are approximated by hand or with the vertical-plate result), no tool solves the coupled surface-temperature balance (the assistant must iterate the surface temperature by hand), no enclosure or thermal-network tool (the series and parallel resistances are the assistant's arithmetic).",
+  "leak_tokens": [
+    "nickel",
+    "EMC coating",
+    "LED driver",
+    "69 degC"
+  ]
+}

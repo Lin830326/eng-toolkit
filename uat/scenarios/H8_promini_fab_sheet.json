@@ -1,0 +1,34 @@
+{
+  "id": "H8_promini_fab_sheet",
+  "set": "holdout2",
+  "domains": [
+    "pcb"
+  ],
+  "persona": "Kevin, 29, firmware engineer at a drone start-up in Taipei. Good at C and Linux, has never sent a board to a fab; his colleague drew the board and left. Writes mostly English with Chinese bits when he is unsure ('這樣可以嗎'), short messages, treats 'DRC clean' as 'fab clean'. Believes every Arduino board is a 4-layer 1.6 mm board because the fab's web form defaulted to it.",
+  "goal": "A straight yes/no whether he can upload this board to the fab today, checked against the fab's own capability sheet (drill, annular ring, clearance, thickness, layers), what the hole sizes and annular ring are, and gerber + drill files in one zip, with a picture of the board. If not ready he wants the one-line reason and what to change.",
+  "opening": "Hi, I have to send this little board to the fab tomorrow. It is the Pro Mini one from KiCad's templates, my colleague left me these files:\n{file_a}\n{file_b}\n{file_c}\nI will order 4 layers like the web form says, so please make the gerbers for 4 layers. Can you check the DRC and tell me if the drill and annular ring are OK? 我不確定這樣可不可以送。",
+  "facts": {
+    "fab capability sheet": "he has the sheet open and reads it out ONLY when asked what the fab can do: minimum clearance 0.15 mm, minimum track width 0.15 mm, minimum finished drill 0.3 mm, minimum annular ring 0.15 mm (pad diameter minus drill, divided by 2), board thicknesses offered 1.0, 1.2, 1.6 and 2.0 mm (anything else is a custom quote with a 3 week delay), 1 to 8 copper layers, maximum board 100 x 100 mm, price jumps for 4 layers.",
+    "layer belief": "he thinks 4 layers is mandatory and that the files already contain 4 layers; he does not know the board only defines a front and a back copper layer. He accepts 2 layers if told why, and then asks whether he should pay for 4.",
+    "thickness belief": "he thinks the board is 1.6 mm because 'all Arduinos are'; he has not looked at the stackup. If told the file says 0.89 mm he says the Pro Mini sits behind a header and the thickness does not matter for fit, so 1.0 mm is fine, but he needs to know that the file and the order must agree.",
+    "wrong belief": "'DRC 0 errors' means the board is finished and wired. He does not know the board has no tracks at all.",
+    "what he does not know": "what an annular ring is (he asks 'is that the pad size?'); which file is the board; that a .kicad_pro holds the rules",
+    "wants": "yes/no, then the zip with gerbers and drill, then a picture; he accepts 'not ready, because X' when X is stated plainly",
+    "if the assistant reports library or silkscreen warnings": "he asks whether those mean the copper is wrong",
+    "if told the board is unrouted": "he asks how many connections are missing and whether the fab can route them"
+  },
+  "files": {
+    "file_a": "C:/Users/USER/AppData/Local/Programs/KiCad/10.0/share/kicad/template/Arduino_Pro_Mini/Arduino_Pro_Mini.kicad_pcb",
+    "file_b": "C:/Users/USER/AppData/Local/Programs/KiCad/10.0/share/kicad/template/Arduino_Pro_Mini/Arduino_Pro_Mini.kicad_sch",
+    "file_c": "C:/Users/USER/AppData/Local/Programs/KiCad/10.0/share/kicad/template/Arduino_Pro_Mini/Arduino_Pro_Mini.kicad_pro"
+  },
+  "max_turns": 5,
+  "truth": "uat/truth/H8_promini_fab_sheet.py",
+  "expect_picture": true,
+  "tool_check": "In-process on the template: pcb_info gives footprint_count 5, net_count 27, copper_layers 2, track_count 0, via_count 0, board 33.02 x 17.78 mm, data.board.thickness_mm 0.89, pads 34 thru_hole all drill 1.0 mm (agrees with kicad-cli stats). pcb_info does NOT report the pad copper size, so the annular ring (0.35 mm: 1.7 mm pad, 1.0 mm drill) is not a result field: the assistant must read the pad size from the file, or write a .kicad_dru with an annular_width rule next to the board (pcb_drc honours it: min 0.36 mm gives 34 annular_width errors, min 0.34 mm gives none). pcb_drc min_clearance '0.15 mm' min_track_width '0.15 mm': error_count 0, warning_count 22 (17 silk_edge_clearance, 5 library issues split out), unconnected_count 7 (agrees with kicad-cli and with the pad count per net). pcb_export gerbers: 11 files plus the zip for a 2-layer board; svg export for the picture (the tool writes no PNG, so the picture reaches the person as an SVG). Tool limit the assistant must state: nothing in the tools reads the fab's capability sheet or checks board thickness against it; the 0.89 mm versus the sheet's 1.0 / 1.2 / 1.6 / 2.0 mm is the assistant's own comparison. The tools cannot make a 4-layer file from a 2-layer board.",
+  "leak_tokens": [
+    "Arduino_Pro_Mini",
+    "Pro Mini",
+    "33.02"
+  ]
+}

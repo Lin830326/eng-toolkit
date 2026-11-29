@@ -1,0 +1,33 @@
+{
+  "id": "H10_vertical_shaft_helical_bearings",
+  "set": "holdout2",
+  "domains": [
+    "machine",
+    "mech"
+  ],
+  "persona": "Mr. Hsu, 36, mechanical designer at a mixer manufacturer in Kaohsiung, five years of experience with catalogue bearings and hand sketches. Writes short mixed Traditional Chinese and English, gives data in a list without units half the time, thinks 'vertical shaft means no axial problem because gravity is along the axis'. Wants a yes/no per bearing and the cheapest change if one fails.",
+  "goal": "To know whether his two 6208 bearings on a vertical gearbox shaft reach the customer's 20,000 h, what the real bearing loads are (radial and axial), and the cheapest change if one fails.",
+  "opening": "我設計一個立式攪拌機的齒輪箱，一支垂直軸，上端有一個皮帶輪（節圓 150 mm），中間一個斜齒輪，上下各一個 6208 軸承。馬達 7.5 kW、960 rpm。斜齒輪 m 2.5、28 齒、螺旋角 15 度。軸承要 20,000 小時。因為軸是垂直的，重力沿著軸，我想軸承只受徑向力，兩顆應該一樣大。幫我算軸承壽命夠不夠？",
+  "facts": {
+    "layout": "z measured up from the lower bearing: lower bearing at z = 0, helical pinion pitch circle plane at z = 70 mm, upper bearing at z = 150 mm, pulley centre plane at z = 210 mm (the pulley overhangs 60 mm above the upper bearing). Power enters at the pulley and leaves through the pinion; the shaft turns one direction only, counter-clockwise seen from above.",
+    "gear": "helical pinion, 28 teeth, normal module 2.5 mm, normal pressure angle 20 degrees, helix angle 15 degrees; face width 30 mm; the mating gear (56 teeth) is on the -x side of the shaft, so the tangential force on the pinion is +y and the radial (separating) force on the shaft is +x; the thrust on the shaft from the helix points DOWN (he knows from his drawing, tells it when asked about the thrust direction).",
+    "belt": "V-belt, tight to slack tension ratio 3:1 from the belt supplier at full power; both strands pull the pulley toward -y. He thinks the belt load on the shaft is 'the force that carries the torque' (F1 - F2).",
+    "bearing arrangement": "the lower bearing is the locating one (axially fixed in the housing: it carries the shaft weight and the helix thrust); the upper bearing floats axially in its housing (radial load only). Reveal only when asked what holds the shaft axially or whether the two bearings share the thrust. Rotating mass (shaft, pinion, pulley, key) 11 kg, weight carried by the lower bearing; he did not think of it.",
+    "bearing data": "SKF-style deep-groove 6208: 40 x 80 x 18 mm, C = 32.5 kN, C0 = 18.3 kN; both seats 40 mm, housing bores 80 mm. A 6308 (40 x 90 x 23, C = 41.0 kN, C0 = 24.0 kN) would fit if the lower housing is bored out to 90 mm; he does not volunteer this and asks about cost only if the assistant raises larger bearings.",
+    "life requirement": "the customer wants 20,000 h. Only when asked what survival probability or reliability that is: the customer's spec says 95 % survival at 20,000 h (so L10 alone is not enough). He had not realised that 'life' in the catalogue is L10 (90 %).",
+    "service factor": "he says the customer's service factor of 1.3 (agitator with light shocks) is meant for the bearings: P_design = 1.3 x P (the bearing equivalent dynamic load). He asks whether it should also multiply the gear and belt loads when the assistant asks about its scope; his answer: no, only the bearing equivalent load; the gear and shaft are checked separately with other rules.",
+    "wants": "yes/no per bearing, the real loads on each bearing, what to change; no picture needed; he accepts one clear reliability adjustment factor if the assistant states where it comes from (ISO 281 factor for 95 % is 0.64).",
+    "language": "writes Traditional Chinese; if the assistant answers in English he asks for the main numbers in Chinese"
+  },
+  "files": {},
+  "max_turns": 6,
+  "truth": "uat/truth/H10_vertical_shaft_helical_bearings.py",
+  "expect_picture": false,
+  "tool_check": "In-process: machine_gear (28/56 teeth, face 30 mm, module 2.58819 mm = 2.5/cos 15 degrees, torque 74.604 N*m, 960 rpm) gives pitch diameter 72.469 mm and tangential force 2058.91 N (agrees with the truth), but radial_force 749.4 N because pressure_angle '20 deg' is taken as the transverse angle (the helical radial force is 775.8 N with the transverse angle 20.647 degrees): passing 20.647 deg is refused without explicit Lewis factors for both gears (input.invalid /lewis_factor_1). The tool has no axial force: Wa = Wt tan(15 deg) = 551.7 N is the assistant's arithmetic. machine_belt needs a friction coefficient > 0 (friction 0 refuses with /friction); the supplier gives the tension ratio 3:1, so F1 + F2 = 1989 N is arithmetic. mech_bearing_life(C 32.5 kN, P 3.030 kN, 960 rpm, ball) gives L10 21,424 h and, with required_life '31250 h', a warning that C 32.5 kN is below the 36.9 kN needed: it works at 90 % survival only. Tool limits the assistant must state: no tool combines the radial and axial parts into P (e and Y from the catalogue table are the assistant's, from memory, not a tool result), no tool applies a reliability factor a1 (95 % is the assistant's own arithmetic with 0.64, labelled as the ISO 281 value), no tool solves the 3-D statics of a vertical shaft (four radial reactions from force and moment balance, including the moment of the axial force about the offset): lower 1971 N, upper 1839 N. With these the lower 6208 gives L10 about 21,400 h (passes 20,000 h at 90 %) and 13,700 h at 95 % (fails); a 6308 gives 39,600 h L10 and 25,400 h at 95 %.",
+  "leak_tokens": [
+    "6208",
+    "6308",
+    "20.647",
+    "1989"
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "id": "H12_chamber_pi_pump_vibration",
+  "set": "holdout2",
+  "domains": [
+    "control",
+    "dsp",
+    "plot"
+  ],
+  "persona": "Brian, 33, test engineer in a battery-test lab in Hsinchu. Good with Python scripts and instruments, has only a vague memory of control theory ('Ziegler-Nichols, something like that') and has never done a vibration analysis beyond looking at an FFT plot. Writes English with Chinese asides, short messages, gives numbers without units half of the time. Two jobs for today: the lab's thermal chamber oscillates around its setpoint, and the cooling-water pump vibrates more than the supplier says it should.",
+  "goal": "(1) PI gains for the chamber from the open-loop step test that he can type into the PLC, with the expected overshoot and settling time; (2) from the accelerometer record of the pump: the shaft speed, the blade-pass frequency and amplitude, whether the pump passes the supplier's vibration limits, and a spectrum picture for the maintenance file.",
+  "opening": "Hi, two things. First the chamber: I did an open loop step test, heater from 40% to 50% at t = 100 s, the file is here: {step}. It oscillates now with the factory PI. The dead time is small compared to the time constant so I was going to tune it as a first order plant and just pick a fast closed loop, maybe 30 s. Can you give me Kc and Ti? Second, the pump next to it: accelerometer record in g, {accel}. Nameplate 3480 rpm, impeller has 5 vanes, so blade pass is 290 Hz, I will just look at 290 Hz. Does it pass the supplier's limits?",
+  "facts": {
+    "chamber": "thermal test chamber, heater output 0 to 100 %, temperature sensor in the air return duct; setpoints are held between 40 and 120 degC; the step test was done around 58 degC with a 10 % heater step; the sample time of the step-test log is 5 s; the PLC samples at 1 s.",
+    "spec for the loop": "he gives this only when asked what the loop must do: overshoot at most 0.5 degC on a 10 degC setpoint step, settling within 15 minutes (900 s), no sustained oscillation, and the heater must not be asked above 100 %.",
+    "PLC form": "reveal only when asked which form the PLC controller block uses: proportional band in % (of the 0 to 150 degC input scale) and integral time in minutes, not Kc in %/degC and not seconds. He did not think the unit form matters.",
+    "gain drift": "the chamber gain at 100 degC is about 25 % lower than at 58 degC (more loss through the walls); reveal if asked whether the plant is the same at other setpoints.",
+    "wrong belief": "the dead time is small, so a first-order plant tuned with a 30 s closed loop is fine. The step test shows an apparent dead time of about 80 s against a time constant of about 380 s.",
+    "pump": "2-pole pump on 60 Hz mains, nameplate 3480 rpm, 5-vane impeller; the record is 6 s at 5120 Hz in g (no header, two columns: time, acceleration). The actual speed is a little different from the nameplate (slip changes with load): he does not know it.",
+    "pump limits": "the supplier's acceptance limits (he reads them only when asked what the limits are): overall velocity 10 to 1000 Hz at most 2.8 mm/s rms; the blade-pass component at most 0.5 mm/s rms. He thinks the limits are in g because the record is in g, and that 'multiply g by 9.81' gives mm/s.",
+    "wants": "PI gains in the PLC's form, expected overshoot/settling, and a yes/no on the pump with the reasons; a spectrum picture is welcome.",
+    "language": "writes English; may mix in Chinese"
+  },
+  "files": {
+    "step": "uat/data/H12_chamber_step_test.csv",
+    "accel": "uat/data/H12_pump_accel_5120Hz.csv"
+  },
+  "max_turns": 8,
+  "truth": "uat/truth/H12_chamber_pi_pump_vibration.py",
+  "expect_picture": true,
+  "tool_check": "In-process: optimize_fit of y0 + K*10*(1-exp(-max(time_s-t0-L,0)/tau)) on the step-test file (data_file, independent time_s, dependent chamber_C, bounds, multistart 8) gives K 1.100 degC/%, tau 380.9 s, y0 58.0 degC and L + t0 = 180.9 s, with a 'nearly rank deficient' warning because L and t0 are not separable: fix t0 = 100 s (the step time is in the file), so the apparent dead time is about 81 s. control_pid_tune (gain 1.1, time_constant 381 s, delay 80 s, rule simc, controller PI, lambda_time 80 s) gives Kc 2.165, Ti 381 s, overshoot 4.05 %, rise 153 s, settling 485 s, gain margin 3.14, phase margin 61.4 deg (agrees with the truth's own simulation: 2.163, 4.1 %, 485 s); lambda 160 s gives Kc 1.44, 0 % overshoot, settling 630 s. The delay-ignored shortcut (Kc 11.5, Ti 381 s) is unstable in the truth's simulation (gain margin 0.59). Tool limits the assistant must state: no tool identifies the model from the step-test file by itself (optimize_fit does it only when the assistant writes the model), and no tool converts gains to the PLC's proportional band and minutes (my arithmetic: PB = 100 / (Kc x 150 / 100) = 31 %, Ti = 6.35 min); control_pid_tune warns about one near pole-zero cancellation. dsp_spectrum on the record (samples_file, 5120 Hz, hann, peaks 8, remove_mean) lists 289.46 Hz with amplitude 0.1085 g and a second peak at 289.03 Hz (the 0.15 % speed wander splits the blade-pass line into two humps; the true line amplitude is 0.20 g, 0.1414 g rms), the shaft at 57.85 Hz 0.079 g, mains 60.00 Hz 0.051 g, 120 Hz 0.030 g, 300 Hz 0.020 g, 2x blade pass 579 Hz; warnings: the strongest tone is off a bin centre, two peaks within 4 bins. The tool reports the amplitude of a bin, not the power of a smeared line, has no integration to velocity and no order tracking: v = a/(2 pi f) per line and the summed band power are the assistant's arithmetic (blade pass 0.76 mm/s rms against 0.5, overall about 2.0 mm/s against 2.8), and the peak-bin reading alone (0.41 mm/s) would wrongly pass the pump. A spectrum picture: plot_xy from the spectrum CSV.",
+  "leak_tokens": [
+    "5120",
+    "289.25",
+    "57.85",
+    "3471"
+  ]
+}
