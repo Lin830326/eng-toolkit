@@ -12,9 +12,9 @@ from pathlib import Path
 import pytest
 
 from eng_toolkit.domains.pcb import program
-from tests.pcb_testing import call, fixture, needs_kicad, v
+from tests.pcb_testing import call, fixture, kicad_sample, needs_kicad, v
 
-STICKHUB = Path("C:/Users/USER/AppData/Local/Programs/KiCad/10.0/share/kicad/demos/stickhub/StickHub.kicad_pcb")
+STICKHUB = kicad_sample("demos", "stickhub", "StickHub.kicad_pcb") or Path("StickHub.kicad_pcb")
 needs_stickhub = pytest.mark.skipif(not STICKHUB.is_file(), reason="the KiCad demo board StickHub is not installed here")
 
 
