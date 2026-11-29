@@ -9,14 +9,17 @@ A scenario is a JSON file:
     assistant or the simulated user).
 
     python scripts/uat_run.py --only H1,H3 --tag r3 --out uat/runs/r3      (scenarios default to uat/scenarios/*.json)
+    python scripts/uat_run.py --only "H*,uat/scenarios/E[12]_*.json" --out uat/runs/x   (ids, id prefixes and file globs)
 
 For every scenario the runner writes <out>/<id>/ with transcript.md, transcript.json (messages, tools used with inputs,
-artifacts, a skill summary), ws/ (the tool artifacts) and rendered/ (the tools' own PNGs copied, plus a PNG of every SVG, PDF
+artifacts, a skill summary; each tool call also carries `result`: the content types of its result, for example
+["text", "image"] so a judge can verify that a picture block reached the model, and the first 200 characters of its text), ws/ (the tool artifacts) and rendered/ (the tools' own PNGs copied, plus a PNG of every SVG, PDF
 page and GLB that has no PNG of its own, so a judge can look at what the person saw). Needs the `claude` CLI; resvg-py
 (with a CJK font from C:/Windows/Fonts when present) is used only here, to rasterise.
 """
 
 import argparse
+import fnmatch
 import glob
 import json
 import os
@@ -43,7 +46,7 @@ Conversation so far:
 PICTURES SHOWN TO YOU (image files you may open with the Read tool: the charts, drawings and views the assistant's tools produced so far; this list is the only way you see a picture):
 {pictures}
 
-Write your next message exactly as this person would type it: short, natural, in their language and register, imperfect where realistic. Answer what the assistant asked, and only that. React to what it actually said: push back if something looks wrong or confusing, ask for the picture or file if you wanted one and it did not show it. A bare file path in the assistant's reply is something you cannot open unless the same file is listed under PICTURES SHOWN TO YOU; if it is not listed, say you cannot see it. Never reveal that you are role-playing, never write the assistant's part. You cannot approve tools, install software or grant permissions: if asked, say you don't know how.
+Write your next message exactly as this person would type it: short, natural, imperfect where realistic. You write in the language of your persona description and never change language, whatever language the assistant answers in. Answer what the assistant asked, and only that. React to what it actually said: push back if something looks wrong or confusing, ask for the picture or file if you wanted one and it did not show it. A bare file path in the assistant's reply is something you cannot open unless the same file is listed under PICTURES SHOWN TO YOU; if it is not listed, say you cannot see it. Never reveal that you are role-playing, never write the assistant's part. You cannot approve tools, install software or grant permissions: if asked, say you don't know how.
 If you now have what you wanted, or you are giving up, reply with exactly one line starting with <DONE> followed by satisfied or gave up and a short reason. Otherwise reply with only your message."""
 
 
@@ -51,9 +54,25 @@ def run(cmd, timeout, cwd=None):
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, stdin=subprocess.DEVNULL, cwd=cwd)
 
 
+def result_summary(block):
+    """What one tool_result block carried: its content types ("text", "image", ...) and the first 200 characters of its text."""
+    content = block.get("content")
+    if isinstance(content, str):
+        types, texts = ["text"], [content]
+    else:
+        parts = [p for p in (content or []) if isinstance(p, dict)]
+        types = [p.get("type", "unknown") for p in parts]
+        texts = [p.get("text") or "" for p in parts if p.get("type") == "text"]
+    summary = {"content_types": types, "text_head": "\n".join(texts)[:200]}
+    if block.get("is_error"):
+        summary["is_error"] = True
+    return summary
+
+
 def parse_stream(stdout):
-    """Assistant text, tool calls and artifact paths from claude --output-format stream-json."""
+    """Assistant text, tool calls (each with its result summary) and artifact paths from claude --output-format stream-json."""
     text, tools, artifacts, result = "", [], [], {}
+    by_id = {}
     for line in stdout.splitlines():
         line = line.strip()
         if not line.startswith("{"):
@@ -70,9 +89,13 @@ def parse_stream(stdout):
             for block in (obj.get("message") or {}).get("content") or []:
                 if isinstance(block, dict) and block.get("type") == "tool_use":
                     tools.append({"name": block.get("name", ""), "input": json.dumps(block.get("input"), ensure_ascii=False)[:1500]})
+                    if block.get("id"):
+                        by_id[block["id"]] = tools[-1]
         elif kind == "user":
             for block in (obj.get("message") or {}).get("content") or []:
                 if isinstance(block, dict) and block.get("type") == "tool_result":
+                    if block.get("tool_use_id") in by_id:
+                        by_id[block["tool_use_id"]]["result"] = result_summary(block)
                     content = block.get("content")
                     blob = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
                     for m in re.finditer(r'"path"\s*:\s*"([^"]+\.(?:svg|png|pdf|glb|csv|step|stl|dxf|json|gerber|zip|drl|pos))"', blob.replace("\\\\", "/")):
@@ -172,6 +195,17 @@ def skill_summary(turns):
             "tool_calls_before_first_skill": next((i for i, (_, c) in enumerate(calls) if c["name"] == "Skill"), len(calls))}
 
 
+def assistant_command(args, mcp, session, turn, message):
+    """The claude command of the assistant. It gets no system prompt of its own: the language rule must come from the plugin and
+    the server instructions, and the person (SIM_PROMPT) writes in its own language."""
+    cmd = ["claude", "-p", "--model", args.assistant, "--mcp-config", str(mcp), "--strict-mcp-config",
+           "--tools", "Read,Skill", "--allowedTools", "mcp__eng-toolkit,Skill,Read", "--output-format", "stream-json", "--verbose"]
+    if not args.no_plugin:
+        cmd += ["--plugin-dir", str(ROOT / "plugin")]
+    cmd += (["--session-id", session] if turn == 0 else ["--resume", session])
+    return cmd + ["--", message]
+
+
 def scenario_run(path, args):
     spec = json.loads(Path(path).read_text(encoding="utf-8"))
     run_dir = Path(args.out).resolve() / spec["id"]
@@ -206,12 +240,7 @@ def scenario_run(path, args):
     message = opening
     for turn in range(spec.get("max_turns", 4)):
         history.append(("PERSON", message))
-        cmd = ["claude", "-p", "--model", args.assistant, "--mcp-config", str(mcp), "--strict-mcp-config",
-               "--tools", "Read,Skill", "--allowedTools", "mcp__eng-toolkit,Skill,Read", "--output-format", "stream-json", "--verbose"]
-        if not args.no_plugin:
-            cmd += ["--plugin-dir", str(ROOT / "plugin")]
-        cmd += (["--session-id", session] if turn == 0 else ["--resume", session])
-        cmd += ["--", message]
+        cmd = assistant_command(args, mcp, session, turn, message)
         try:
             proc = run(cmd, args.timeout, cwd=work)
             text, tools, artifacts, result = parse_stream(proc.stdout)
@@ -239,7 +268,8 @@ def scenario_run(path, args):
     lines += [f"Run: tag={args.tag or '-'}, assistant={args.assistant}, user={args.user}, plugin={'off' if args.no_plugin else 'on'}",
               f"Skills loaded: {loaded}; first tool call: {skills['first_tool'] or 'none'}; first tool call before any skill load: {'yes' if skills['first_tool_before_any_skill_load'] else 'no'}", ""]
     for t in turns:
-        lines += [f"## Turn {t['turn']}", "", f"**PERSON:** {t['person']}", "", f"**ASSISTANT** (tools: {', '.join(x['name'].replace('mcp__eng-toolkit__', '') for x in t['tools']) or 'none'}):", "", t["assistant"], ""]
+        tool_names = ", ".join(x["name"].replace("mcp__eng-toolkit__", "") + (" [image]" if "image" in x.get("result", {}).get("content_types", []) else "") for x in t["tools"])
+        lines += [f"## Turn {t['turn']}", "", f"**PERSON:** {t['person']}", "", f"**ASSISTANT** (tools: {tool_names or 'none'}):", "", t["assistant"], ""]
         if t.get("ended"):
             lines += [f"_{t['ended']}_", ""]
     lines += ["## Rendered outputs", ""] + [f"- {r}" for r in rendered]
@@ -247,10 +277,31 @@ def scenario_run(path, args):
     return spec["id"], len(turns), len(rendered), skills
 
 
+def select_scenarios(files, only):
+    """Keep the scenario files that `only` (comma-separated) names: an id (H1_nano_carrier_fab), an id prefix (H1), or a glob
+    (`H*`, `E[12]_*`, `uat/scenarios/H*.json`; matched on the file stem, the file name and the path, with / or \\ separators).
+    A glob that matches none of `files` but names files on disk adds those files. Returns (files, unmatched tokens)."""
+    chosen, missing = [], []
+    for token in (w.strip().replace("\\", "/") for w in only.split(",")):
+        if not token:
+            continue
+        if any(ch in token for ch in "*?["):
+            hits = [p for p in files if fnmatch.fnmatch(p.stem, token) or fnmatch.fnmatch(p.name, token)
+                    or fnmatch.fnmatch(p.as_posix(), token) or fnmatch.fnmatch(p.as_posix(), "*/" + token)]
+            if not hits and ("/" in token or token.endswith(".json")):
+                hits = [Path(g) for pattern in (token, (ROOT / token).as_posix()) for g in sorted(glob.glob(pattern))][:64]
+        else:
+            hits = [p for p in files if p.stem == token or p.stem.startswith(token + "_") or p.name == token or p.as_posix().endswith("/" + token)]
+        if not hits:
+            missing.append(token)
+        chosen += [p for p in dict.fromkeys(hits) if p not in chosen]
+    return chosen, missing
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("scenarios", nargs="*", help="scenario files or globs (default uat/scenarios/*.json)")
-    ap.add_argument("--only", help="comma-separated scenario ids or id prefixes, e.g. H1,H3 or E2_ce_amplifier_bode")
+    ap.add_argument("--only", help="comma-separated scenario ids, id prefixes or file globs, e.g. H1,H3, E2_ce_amplifier_bode, H*, uat/scenarios/E[12]_*.json")
     ap.add_argument("--tag", default="", help="label for this run, printed in the log and written to transcript.json and transcript.md")
     ap.add_argument("--out", required=True)
     ap.add_argument("--assistant", default="haiku")
@@ -262,9 +313,7 @@ def main():
     patterns = args.scenarios or [str(ROOT / "uat" / "scenarios" / "*.json")]
     files = [Path(p) for pattern in patterns for p in sorted(glob.glob(pattern))] or [Path(p) for p in patterns]
     if args.only:
-        wanted = [w.strip() for w in args.only.split(",") if w.strip()]
-        files = [p for p in files if any(p.stem == w or p.stem.startswith(w + "_") for w in wanted)]
-        missing = [w for w in wanted if not any(p.stem == w or p.stem.startswith(w + "_") for p in files)]
+        files, missing = select_scenarios(files, args.only)
         if missing:
             sys.exit(f"--only: no scenario matches {', '.join(missing)}")
     if not files:

@@ -62,7 +62,8 @@ python scripts/uat_run.py --only H1,H3 --tag r3-holdout --out <dir> [--assistant
 python scripts/uat_run.py uat/scenarios/E2_ce_amplifier_bode.json --out <dir>
 ```
 
-* `--only` takes scenario ids or id prefixes (`H1`, `E2_ce_amplifier_bode`); without scenario arguments it selects from `uat/scenarios/*.json`.
+* `--only` takes scenario ids, id prefixes (`H1`, `E2_ce_amplifier_bode`) and file globs (`H*`, `E[12]_*`, `uat/scenarios/H*.json`; `/` and `\`
+  both work on Windows), comma-separated; without scenario arguments it selects from `uat/scenarios/*.json`. A token that matches nothing stops the run.
 * `--tag` is printed in the log and written to `transcript.json` and `transcript.md`.
 * Each run directory holds `transcript.md`, `transcript.json` (messages, tool calls, artifacts, `skill_summary`), `ws/` and `rendered/`.
 * `rendered/` is what the simulated person could open: the tools' own PNG files (copied, named `<jobdir>_<file>.png`), plus a PNG
@@ -72,3 +73,10 @@ python scripts/uat_run.py uat/scenarios/E2_ce_amplifier_bode.json --out <dir>
   `mingliu.ttc`) is passed to it so Chinese text is not garbled. GLB rendering needs matplotlib in the python named by
   `UAT_RENDER_PYTHON`, in the runner's python, or on `PATH`.
 * `skill_summary` records which `Skill` calls happened, the first tool call, and whether it came before any skill load.
+* Every tool call in `transcript.json` carries `result`: `content_types` (for example `["text", "image"]`: a judge can verify that a
+  picture block reached the model, not only that a PNG file exists), `text_head` (the first 200 characters of the result text) and
+  `is_error` when the call failed. `transcript.md` marks such a call `[image]`.
+* Language: the persona prompt says the person writes in the language of its persona description and never changes language. The
+  assistant gets no instruction of its own about language (no system prompt is added); `Reply in the language the person writes in`
+  is rule 12 of the server instructions, which is what the runs test. A user-level instruction file on the machine that runs the
+  harness (for example a Traditional Chinese reply rule) still reaches the assistant: judge a reply in the wrong language with that in mind.
