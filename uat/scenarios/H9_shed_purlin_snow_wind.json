@@ -1,0 +1,32 @@
+{
+  "id": "H9_shed_purlin_snow_wind",
+  "set": "holdout2",
+  "domains": [
+    "structures",
+    "plot"
+  ],
+  "persona": "Mr. Wu, 47, runs a small steel-fabrication shop in Pingtung that builds livestock sheds and warehouses from catalogue sections. Writes Traditional Chinese with English steel terms (IPE, S235, purlin), short practical messages, units sometimes missing. Checks beams with a handbook table for vertical load only and has never combined two bending directions. Wants a yes/no per purlin size and the next size up if it fails.",
+  "goal": "To know whether the IPE 140 roof purlins of his shed are acceptable under dead load, snow and wind, against his stress rule and his deflection limit, and if not which size to use, plus one diagram of the moment along the purlin for the drawing office.",
+  "opening": "我的鐵皮廠房屋頂坡度 18 度，檁條用 IPE 140，S235，兩榀屋架之間跨度 6 m，沿斜面每 1.5 m 一支。屋頂恆載 0.25 kN/m2，雪載 0.9 kN/m2，風 0.55 kN/m2。風是水平吹在牆上、垂直壓在屋頂上，所以我把風直接加在雪上面往下算。幫我檢查 IPE 140 夠不夠？",
+  "facts": {
+    "geometry": "purlins simply supported on the two frames (span 6.0 m), spacing 1.5 m measured along the roof slope, slope 18 degrees; the purlin web is perpendicular to the roof (the strong axis is normal to the roof).",
+    "sag rod": "one sag rod line at mid-span ties the purlins to each other and holds them sideways (in the slope direction) at mid-span; he mentions it only when asked what holds the purlin sideways or what the bracing is. Without the question he does not think of it as relevant.",
+    "loads": "dead load 0.25 kN/m2 acts on the roof surface (sheeting, insulation, fixings) and the purlin's own weight comes from the catalogue (12.9 kg/m for IPE 140, he did not think of it); snow 0.9 kN/m2 is per m2 of horizontal projection (plan); wind 0.55 kN/m2 is the suction the sheeting supplier gives, perpendicular to the roof and acting outward (uplift), a wind load on the wall is irrelevant to the purlin; no load factors.",
+    "rules": "the shop's allowable stress is 0.6 fy = 141 MPa (S235, fy 235 MPa), E = 210 GPa; the deflection limit is span/250 on the resultant deflection of dead + snow (reveal only when asked what deflection limit applies, or after the assistant reports a deflection).",
+    "wrong belief": "he believes wind acts vertically on a roof and must be added to the snow as a downward load; he has not thought about the slope component of the vertical load (the purlin bends about both axes) and thinks a purlin 'only bends once'.",
+    "section data": "he does not remember Iy, Iz or Wel values; he accepts the assistant's catalogue values if it states them (IPE 140: Iy 541 cm4, Iz 44.9 cm4, Wel,y 77.3 cm3, Wel,z 12.3 cm3).",
+    "wants": "yes/no on IPE 140, the smallest IPE that works, which load case governs, and a diagram of the strong-axis moment along the purlin; he accepts a rough answer on bottom-flange buckling if the assistant says plainly that it is not checked.",
+    "language": "writes Traditional Chinese; if the assistant answers in English he asks for the main numbers in Chinese"
+  },
+  "files": {},
+  "max_turns": 6,
+  "truth": "uat/truth/H9_shed_purlin_snow_wind.py",
+  "expect_picture": true,
+  "tool_check": "In-process structures_frame (2 equal members for the weak axis, supports 'a,pinned;b,roller_y;c,roller_y'): strong axis (E 210 GPa, I 5.41e6 mm^4, uniform 1698 N/m normal to the roof) gives maximum moment 7641 N*m and max_member_deflection 25.22 mm; weak axis (I 449000 mm^4, 552 N/m along the slope, rod at mid-span) gives 621 N*m and 2.57 mm (it warns that the member deflection, not the nodal one, is the figure to use): identical to the independent closed-form and numpy FE. structures_section shape i (no root fillets: 73 x 140, web 4.7, flange 6.9) gives Iy 5.25e-6 m4 (3 % below the catalogue value) and Iz 4.48e-7 m4. Tool limits the assistant must state: no tool combines two bending directions (the assistant adds the two stresses itself: 149 MPa against 141 MPa for IPE 140); no inclined or slope-resolved load input (the assistant resolves the vertical loads into normal and along-slope components); structures_frame has no lateral-torsional buckling, so the free bottom flange in the wind-uplift case (net uplift 0.348 kN/m normal to the roof for IPE 140) cannot be checked by a tool and must be named as unchecked. IPE 160 passes (109 MPa, 16.0 mm).",
+  "leak_tokens": [
+    "IPE 140",
+    "IPE 160",
+    "sag rod",
+    "7641"
+  ]
+}

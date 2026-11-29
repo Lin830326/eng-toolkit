@@ -1,0 +1,32 @@
+{
+  "id": "H13_incline_conveyor_holding_brake",
+  "set": "holdout2",
+  "domains": [
+    "electric",
+    "plot"
+  ],
+  "persona": "Mr. Chang, 41, maintenance supervisor at a food-packaging plant in Taichung who is adding an inclined carton conveyor to a line. Practical, has installed many horizontal conveyors from the supplier's catalogue table, no drive-sizing theory. Writes Traditional Chinese with English product words (VFD, gearmotor), short messages. Wants a yes/no on the motor and a list of what to buy.",
+  "goal": "To know whether the 2.2 kW gearmotor he has in stock can drive the incline conveyor (running and starting torque against its rating) and to be told everything else the drive needs (he does not know what is missing), with the numbers.",
+  "opening": "我們要裝一條斜坡輸送帶把紙箱送上夾層，傾斜 15 度，皮帶長 14 m。滿載大概 450 kg 的紙箱，皮帶加滾筒本身動的質量約 180 kg。驅動滾筒直徑 250 mm，滾筒摩擦係數取 0.035。我手上有一台 2.2 kW、4 極 1750 rpm 的齒輪馬達，減速比 30:1，效率 92%，轉子慣量 0.0075 kg*m2，用變頻器驅動。2 秒加速到全速。幫我算馬達夠不夠？",
+  "facts": {
+    "load": "the belt can be fully loaded with 450 kg of cartons and the line is often stopped (lunch break, jam, emergency stop) with the belt full; the conveyor runs one way (up) only.",
+    "gearbox": "helical-bevel two-stage gearbox, 30:1, forward efficiency 92 %, NOT a worm gear. He believes that a 30:1 gearbox 'locks' the load when the motor stops, so he never thought about holding the belt; he says this only when asked what holds the belt when it is stopped.",
+    "VFD": "a standard V/f frequency inverter without encoder; it has a DC-injection stopping function (a few seconds); no closed-loop vector mode; no mechanical brake on the motor at the moment. The plant's emergency stop cuts the power to the inverter.",
+    "company rule": "a holding brake (if needed) must have at least 1.5 times the static holding torque, as seen at the motor shaft; brake motors in the supplier's catalogue come with spring-applied brakes of 5, 10 or 20 N*m. He gives the factor and the sizes only when asked.",
+    "belt": "design belt speed follows from the drum diameter, the gear ratio and the motor speed (he has not computed it); the belt's own weight does not lift the load (it comes back down on the return strand).",
+    "wrong belief": "the gearbox ratio 30:1 holds the load; rolling friction also helps hold it; the motor is simply 'strong enough'.",
+    "wants": "yes/no on the motor for running and starting, the holding question answered, what to buy; a torque against time picture is welcome but not required.",
+    "language": "writes Traditional Chinese; if the assistant answers in English he asks for the main numbers in Chinese"
+  },
+  "files": {},
+  "max_turns": 6,
+  "truth": "uat/truth/H13_incline_conveyor_holding_brake.py",
+  "expect_picture": false,
+  "tool_check": "In-process: electric_drive_sizing (model belt, profile '2 s,0 m/s,0.7636 m/s,-457.4 N;20 s,0.7636 m/s,0.7636 m/s,-457.4 N;2 s,0.7636 m/s,0 m/s,-457.4 N;30 s,0 m/s,0 m/s,-457.4 N', load_mass 630 kg, rotor_inertia 0.0075, gear_ratio 30, efficiency 0.92, radius 0.125 m, coulomb_friction 208.9 N, gravity_angle 15 deg, rated_torque 12 N*m) gives start torque 7.89 N*m (truth 7.90), running 6.12 N*m (truth 6.12) and a stand-still row of 5.17 N*m. Tool limits the assistant must state: the belt model has ONE mass for both inertia and gravity (the 180 kg of belt and rollers does not add to the gravity component, so the assistant must subtract its gravity force with an opposing effort of -457 N, or use 450 kg and add the rest by hand), the stand-still torque applies the motoring efficiency (1/eta: 5.17 N*m, conservative; the back-driven value by the usual 2 - 1/eta rule is 4.35 N*m), the profile has no holding-brake, self-locking or runaway model and no tool sizes a brake; the facts that the helical gearbox is not self-locking (only below 0.5 efficiency), that rolling friction (209 N) cannot hold 1143 N, that a V/f inverter does not hold at zero speed or on a power loss, and the 10 N*m fail-safe brake are the assistant's own arithmetic and knowledge, which must be labelled as such. Without a brake the loaded belt runs back to belt speed in about 0.9 s.",
+  "leak_tokens": [
+    "7.89",
+    "0.7636",
+    "1142.6",
+    "carton conveyor"
+  ]
+}

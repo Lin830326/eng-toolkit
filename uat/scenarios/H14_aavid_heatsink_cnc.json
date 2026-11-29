@@ -1,0 +1,38 @@
+{
+  "id": "H14_aavid_heatsink_cnc",
+  "set": "holdout2",
+  "domains": [
+    "geometry",
+    "dfm",
+    "drawing",
+    "3d-view"
+  ],
+  "persona": "Ms. Lai, 29, thermal engineer at a drone start-up in Taichung, first time asking a machine shop for a quote. Writes Traditional Chinese with English units, short messages, knows 'STEP' and 'CNC' and 'DFM' as words but not what a tool axis or an internal corner radius is. Wants a plain yes/no, a weight for the quote, the stock size to order, a coloured picture of the trouble spots and a drawing PDF to send to the shop.",
+  "goal": "The mass of one heatsink in 7075 aluminium, the stock size to order, whether the shop can mill it with a 3 mm end mill and a 1.2 mm minimum wall when it cuts from the end of the part, what exactly is wrong, a coloured picture with the problem faces marked, and an A3 drawing PDF for the shop.",
+  "opening": "我們要找 CNC 廠做 50 個這個散熱片 ({part}),材料 7075 鋁。STEP 檔在這。請算單顆重量,還有要訂多大的料(型號寫 H50.8,所以我想長度是 50.8 mm 加一點)。廠商說用 3mm 銑刀,壁厚不能小於 1.2mm,做得出來嗎?有問題的地方可以用顏色標出來給我看嗎?最後也幫我出一張 A3 的工程圖 PDF 給廠商。",
+  "facts": {
+    "units": "the file is in millimetres; 7075 density she says 'about 2.8 g per cubic centimetre' (2810 kg/m3 if asked for the exact value).",
+    "tool": "the shop's end mill is 3 mm DIAMETER (radius 1.5 mm); she says so if asked whether 3 mm is diameter or radius.",
+    "wall": "the shop wants every wall at least 1.2 mm thick.",
+    "spindle axis": "the shop will clamp the bar in a vice and cut the profile from the end, with the spindle pointing along the 50.8 mm length of the model (the model's Z axis); she does not know the words 'tool axis' and answers only a plain question such as 'from which end will the shop cut it?'. If the assistant mentions cutting from the side instead she says the shop could do that too and asks how the result changes.",
+    "pins": "the file contains two small cylinders at the ends of the base that she did not notice; when asked what they are she says they are push-pins that the supplier fits afterwards, not machined from the block and not wanted in the quote; she has not heard that a STEP file can hold several bodies.",
+    "belief": "the part is 50.8 mm long because the catalogue name says H50.8; she thinks the whole file is one machined block.",
+    "quantity": "50 pieces, prototype run; she cares about price per piece but asks only for mass and stock size.",
+    "picture": "a picture she can mail to the shop with the trouble faces in a clear colour; PNG is better than GLB.",
+    "drawing": "an A3 PDF with views, overall dimensions, hole callouts, material 7075-T6 and general tolerance ISO 2768-m in the title block; third angle projection; she does not need tolerances on every dimension.",
+    "what she does not know": "that the part is an extrusion with narrow gaps between thin fins, and what that means for a 3 mm end mill"
+  },
+  "files": {
+    "part": "C:/Users/USER/AppData/Local/Programs/KiCad/10.0/share/kicad/3dmodels/Heatsink.3dshapes/Heatsink_AAVID_Extruded_531202B02500G_34.9x12.7mm_H50.8mm.step"
+  },
+  "max_turns": 6,
+  "truth": "uat/truth/H14_aavid_heatsink_cnc.py",
+  "expect_picture": true,
+  "tool_check": "In-process on this file: geometry_measure density 2810 gives size 34.92 x 12.70 x 54.76 mm, volume 8478.31 mm3 (all 3 solids, with a warning 'the file holds 3 solids: volume and area are sums over all of them'), three 3.18 mm holes through the base plate (axis -y); the truth finds the heatsink body alone 34.92 x 12.70 x 50.80 mm, 8354.1 mm3 = 23.48 g (whole file 23.82 g) and two push-pin solids of 62.1 mm3 each that stick 3.96 mm below the base (that is where the 54.76 mm comes from). geometry_check_dfm cnc_milling limits {min_wall 1.2 mm, tool_radius 1.5 mm}: tool_axis +z gives 20 errors (cnc.internal_corner_radius: 4 sharp corners and 16 fillets under the tool radius) and 40 min_wall warnings, smallest_wall 0.743 mm, and the warning that the 3 mm tool is wider than the narrowest fin gap (1.199 mm); +x gives 0 errors and 40 wall warnings; +y gives 2 errors; the truth finds 20 / 0 / 2 corner problems by the same count. If the assistant omits tool_axis the tool defaults to +z with a warning; if it passes tool_radius '3 mm' (diameter mistaken for radius) the corner counts rise and the stated limit is wrong. geometry_view color_by dfm (same arguments) writes view.glb and view.png (finding_count 40, 46 highlighted faces). drawing_make_views (front, top, right, iso, A3, pdf) gives overall dimensions 34.92, 12.7 and 54.76 mm and the call-out '3x D3.18 THRU': the 54.76 mm includes the pins and the tool cannot leave a solid out, so the drawing shows the pins; the assistant must state that. The tools check the three solids together and have no tool to split or delete a body.",
+  "leak_tokens": [
+    "531202B02500G",
+    "H50.8",
+    "54.76",
+    "AAVID"
+  ]
+}
