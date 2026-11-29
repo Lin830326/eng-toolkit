@@ -10,6 +10,13 @@ ISO 286 孔軸配合查詢。輸入：`nominal`（公稱尺寸，3–500 mm，�
 ```
 → 孔 `25.000–25.021 mm`、軸 `24.980–24.993 mm`、`min_clearance = 0.007 mm`、`max_clearance = 0.041 mm`、`data.fit_type = "clearance"`；另有上下偏差（µm）、公差、極限尺寸。間隙為「孔尺寸 − 軸尺寸」，負值即干涉（`data.max_interference_mm` 等已換算）。尺寸超出 3–500 mm、未知或格式錯誤的配合代號（`input.unknown_fit_code`）、標準未定義的組合（`input.undefined_class`）都會回明確錯誤。資料表已與兩份獨立公開表逐格比對（見 [docs/iso286-data.md](../iso286-data.md)），但標準本身才是權威。
 
+**軸承環模式（`bearing_ring`）**：滾動軸承環不是 ISO 的 H 孔或 h 軸：環的平均直徑偏差是 `0/−x`（ISO 492），所以 `H7/k5` 之類的表列配合不是軸承的真實座位。`bearing_ring="outer"`（外環裝在軸承座孔）或 `"inner"`（內環裝在軸上）時，`nominal` 是外徑 D 或內徑 d，`fit` 只寫配合件的**一個**公差帶（外環 `"K7"`，內環 `"k5"`），另一側是軸承環。環的公差用 `ring_class`（`"P0"` 即 ISO 492 普通級，預設；或 `"P6"`）查內建表，或用 `ring_deviation_upper` 與 `ring_deviation_lower`（如 `"0 um"`、`"-13 um"`，成對給）取代表值。內建表只涵蓋 18–180 mm 的 P0 與 P6，超出範圍回 `input.out_of_range`，請改由廠商型錄提供偏差；表值「憑記憶並與廠商公開表交叉比對」，詳見 [docs/iso286-data.md](../iso286-data.md)，正式圖面前請對照型錄。間隙＝孔 − 軸（負值為干涉）：外環 `min = EI_座孔 − es_環`、`max = ES_座孔 − ei_環`；內環 `min = ei_環 − es_軸`、`max = es_環 − ei_軸`。
+
+```json
+{"nominal": "52 mm", "fit": "K7", "bearing_ring": "outer", "delta_t": "50 K", "housing_alpha": "23.6e-6 1/K"}
+```
+→ 室溫 `min_clearance = −0.021 mm`、`max_clearance = +0.022 mm`（K7 為 +9/−21 µm，環為 0/−13 µm；H7 則是 0 至 +0.043 mm）。給 `delta_t`（環與配合件同時升溫，寫成 `"50 K"`，不可寫 `"50 degC"`）與 `housing_alpha`（外環）或 `shaft_alpha`（內環）會再回 `thermal_clearance_change`、`min_clearance_warm`、`max_clearance_warm`：外環為 `(α_座 − α_環)·D·ΔT`（此例 `(23.6 − 12)e-6 × 52 × 50 = 30.2 µm`），內環為 `(α_環 − α_軸)·d·ΔT`，正值表示變鬆。`ring_alpha` 省略時用 12e-6 1/K（典型軸承鋼，屬假設，`data.ring_alpha_source` 註明）。**不會假設溫升**：缺 `delta_t` 或熱膨脹係數回 `input.missing`。鋁合金座孔熱時比鋼環脹得多，所以輕合金座孔要選比鋼座孔更緊的外環配合（K7、M7），不是更鬆的 H7：上例熱時 H7 為 +0.030 至 +0.073 mm，K7 為 +0.009 至 +0.052 mm，M7 為 +0.000 至 +0.043 mm。
+
 ## `metrology_fit_search`
 反查 ISO 286 配合：已知公稱尺寸與可接受的間隙範圍，找出符合的標準配合。輸入：`nominal`（3–500 mm）、`min_clearance`／`max_clearance`（間隙窗口，帶單位的有號長度，如 `"-0.03 mm"`；間隙為「孔 − 軸」，負值即干涉；min 大於 max 回 `input.invalid`）、`basis`（`hole` 孔基制，預設；或 `shaft` 軸基制）、`fit_set`（`preferred` 預設，10 個優選配合；或 `common`，孔 H6–H11 搭軸 c d e f g h js k m n p r s t u，軸公差等級與孔相同或細一級，軸基制則對稱）、`max_results`（1–50，預設 10）。配合的最小間隙 ≥ `min_clearance` 且最大間隙 ≤ `max_clearance` 才算符合；標準在該尺寸沒有定義的組合會略過並計入 `data.skipped_undefined`。
 

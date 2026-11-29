@@ -34,6 +34,7 @@ Three modules inside `eng_toolkit/domains/metrology/`:
 | --- | --- | --- |
 | `iso286.py` + `data/iso286.json` | the ISO 286 tables, designation parsing, zone deviation rules (general and special rule) | MCP, pint, the contract |
 | `stackup.py` | link model, worst-case, RSS, Monte Carlo | MCP, ISO 286 |
+| `bearing_ring.py` | ISO 492 ring mean-diameter deviations (P0, P6, 18–180 mm), seat limits of a ring against one ISO 286 class, thermal change of the seat | MCP, pint |
 | `tools.py` | FastMCP server, string parsing into the two pure modules, `run_tool` glue | table values, statistics |
 
 The pure modules take floats in a fixed unit (mm for dimensions) and raise `UnitsError` with the existing error families (`input.invalid`, `input.out_of_range`), so `run_tool` turns them into structured failures without new plumbing.
@@ -87,3 +88,7 @@ Interface depth: `iso286.fit_limits(size_mm, "H7/g6")` hides range lookup, IT gr
 - `architect`: Phase A (ground: Phase 0 `calc.hydraulics`, `units`, `runner`, `contract`, gateway tests) and Phase D (implement against the sketch) were run. Phase B asks `arena` to fan out to the `architect runners` models; the defaults include a non-Claude model, so per the harness doc it would run on the session model and add nothing. The "design it twice" requirement was met by hand (see Alternatives considered). Skipped in Claude Code: `setup-pstack` (writes user-global config, left to the user).
 - `tdd` was used for implementation: failing tests first (import error, then specific assertion failures), then code, then a rerun. Both tools were built that way.
 - `poteto-mode`: not run. Its scripts need `bun`, which is not installed here, and we were told not to install it.
+
+## Round 4: bearing-ring seats (UAT round 3, judge C3)
+
+`metrology_fit_limits` only knew ISO hole/shaft pairs, so the real seat of a bearing ring (whose tolerance is `0/-x`, not H or h) was done by hand from remembered ring deviations and every housing range was a few micrometres off. `bearing_ring="outer"|"inner"` takes ONE ISO 286 class for the mating part and the ring's own deviation from `bearing_ring.py` (a small table whose provenance is stated in [iso286-data.md](iso286-data.md)) or from the caller (`ring_deviation_upper/lower`, required outside the table: the tool never fills a gap with a recalled number). Thermal loosening is `(alpha_housing - alpha_ring) D dT` for an outer ring and `(alpha_ring - alpha_shaft) d dT` for an inner ring, with both parts warming by the same `delta_t`; the temperature rise and the mating alpha are required together and never assumed. This was a parameter extension of an existing tool, not a fifth tool, so the domain stays at four tools. Not modelled: ring/housing temperature gradients (the inner ring is usually hotter than the shaft), centrifugal growth of the inner ring, load-dependent interference loss, surface flattening.

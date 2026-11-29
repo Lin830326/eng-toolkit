@@ -9,4 +9,4 @@ Use the `eng-tolerancing` skill (and `eng-toolkit` for the unit and reporting ru
 
 $ARGUMENTS
 
-For a bearing use the ring tolerance with the stack-up tool, not the table fit alone; quote result_mean for asymmetric chains; separate calculation from judgement.
+For a bearing use `metrology_fit_limits` with `bearing_ring` (ring tolerance, warm limits), not the table fit alone; a light-alloy housing needs a tighter outer-ring fit, never looser; quote result_mean for asymmetric chains; separate calculation from judgement.

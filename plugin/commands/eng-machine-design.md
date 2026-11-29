@@ -9,4 +9,4 @@ Use the `eng-machine-design` skill (and `eng-toolkit` for the unit and reporting
 
 $ARGUMENTS
 
-Ask for reliability, design factor, service factor, material strengths, axial-force direction, head shape, joint efficiency and the other inputs the skill lists before giving a verdict; label every hand step, and say what is outside the toolkit.
+Ask for the design factor, the numeric service factor (and whether it multiplies bearing loads only), whether the required bearing life is an L10 or another reliability, shaft reliability, material strengths, axial-force direction, head shape, joint efficiency, bolt stiffness ratio and endurance limit before giving a verdict; report shaft and bearing verdicts separately; label every hand step, and say what is outside the toolkit.

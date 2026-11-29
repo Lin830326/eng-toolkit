@@ -18,5 +18,6 @@ of both. At most 5 are listed, the total is in `count`, and a warning names them
 names the cycle that carries the most damage, and a warning appears when one cycle carries more than 50 % of the total.
 
 The safety factor of `fatigue_sn` assumes proportional loading: mean and alternating stress grow together along a load
-line through the origin. It is not valid where the mean stays fixed, as in a preloaded bolt; `data.assumptions` and a
-warning say so.
+line through the origin. For constant-mean cases such as a preloaded bolt the result is not valid; `data.assumptions` and a
+warning say so in one sentence and point to `mech_bolt_check` preload fatigue, which models the preload as the fixed start of
+the load line (see `docs/tools/mech.md`). With `mean_method="none"` the mean stress is ignored altogether, and the warning adds that.
