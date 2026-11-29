@@ -37,7 +37,9 @@ def crossing(rows, a="system_head_m", b="pump_head_m", x="flow_m3_s"):
 def test_single_pump_table_matches_the_closed_forms_and_the_operating_point_is_a_row():
     r = ok(pump_system, **PUMP, curve_points=11)
     header, rows = rows_of(r)
-    assert header == ["flow_m3_s", "system_head_m", "pump_head_m", "efficiency", "is_operating_point"]
+    assert header == ["flow_m3_s", "flow_m3_h", "flow_l_min", "system_head_m", "pump_head_m", "efficiency", "is_operating_point"]
+    for row in rows:  # the same flow in the units a chart is read in (round 4, F1-15): m^3/h = 3600 m^3/s, L/min = 60000 m^3/s
+        assert row["flow_m3_h"] == pytest.approx(row["flow_m3_s"] * 3600, rel=1e-12) and row["flow_l_min"] == pytest.approx(row["flow_m3_s"] * 60000, rel=1e-12)
     assert len(rows) == 12  # 11 evenly spaced rows plus the operating point
     assert rows[0]["flow_m3_s"] == 0 and rows[-1]["flow_m3_s"] == pytest.approx(0.1)  # 0 .. the last pump point
     for row in rows:
@@ -131,7 +133,9 @@ C_PIPE = 128 * 0.1 * 10 / (math.pi * 1000 * G * 0.02**4)  # head loss per unit f
 def test_network_system_curve_against_hagen_poiseuille_and_the_operating_point():
     r = ok(pipe_network, **LAMINAR, curve_points=9)
     header, rows = rows_of(r)
-    assert header == ["flow_m3_s", "system_head_m", "pump_head_m", "is_operating_point"]  # no efficiency: pipe_network has no efficiency data
+    assert header == ["flow_m3_s", "flow_m3_h", "flow_l_min", "system_head_m", "pump_head_m", "is_operating_point"]  # no efficiency: pipe_network has no efficiency data
+    assert all(row["flow_m3_h"] == pytest.approx(row["flow_m3_s"] * 3600, rel=1e-12) and row["flow_l_min"] == pytest.approx(row["flow_m3_s"] * 60000, rel=1e-12) for row in rows)
+    assert r.data["curve_table"]["columns"] == header
     assert rows[0]["flow_m3_s"] == 0 and rows[-1]["flow_m3_s"] == pytest.approx(20 / 8000)  # the flow at which the pump head falls to zero
     for row in rows:
         q = row["flow_m3_s"]

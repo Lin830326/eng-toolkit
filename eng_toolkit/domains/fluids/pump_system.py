@@ -10,6 +10,9 @@ from ._model import pump_curves
 from ._server import server
 
 
+CURVE_COLUMNS = ["flow_m3_s", "flow_m3_h", "flow_l_min", "system_head_m", "pump_head_m", "efficiency", "is_operating_point"]  # the flow in three units: charts are read in m^3/h or L/min
+
+
 def add_curve_table(handle, r, curves, combination, system, rho, rows_wanted, flow_op, head_op):
     """system_curve.csv: flow, system head, pump head, efficiency over 0 .. the end of the pump curve, the operating point inserted as a row.
 
@@ -50,16 +53,16 @@ def add_curve_table(handle, r, curves, combination, system, rho, rows_wanted, fl
             efficiency = flow*pump_head/shaft
         else:  # no flow, or zero delivered head at the end of the curve: the curve's own efficiency where one pump runs
             efficiency = next(iter(curves.values())).efficiency(flow) if flow > 0 and len(curves) == 1 else 0.
-        rows.append([flow, system(flow), pump_head, efficiency, 1 if abs(flow-flow_op) <= 1e-12*flow_end else 0])
+        rows.append([flow, flow*3600, flow*60000, system(flow), pump_head, efficiency, 1 if abs(flow-flow_op) <= 1e-12*flow_end else 0])
     r.artifacts.append(handle.write_text("system_curve.csv", csv_text(
-        ["flow_m3_s", "system_head_m", "pump_head_m", "efficiency", "is_operating_point"], rows), fmt="csv"))
+        CURVE_COLUMNS, rows), fmt="csv"))
     hydraulic_over_rho_g = flow_op*head_op
     shaft_op = pump_state(flow_op)[1]
     r.data["operating_point"] = {"flow_m3_s": flow_op, "head_m": head_op, "efficiency": hydraulic_over_rho_g/shaft_op if shaft_op > 0 else 0.,
                                  "system_head_m": system(flow_op), "pump_head_m": pump_state(flow_op)[0]}
     r.data["curve_table"] = {"artifact": "system_curve.csv", "rows": len(rows), "flow_max_m3_s": flow_end,
-                             "columns": ["flow_m3_s", "system_head_m", "pump_head_m", "efficiency", "is_operating_point"],
-                             "note": "pump head and efficiency are the supplied curves (after speed and trim scaling), system head is static + friction; "
+                             "columns": CURVE_COLUMNS,
+                             "note": "flow_m3_h and flow_l_min are the same flow in other units (x 3600, x 60000); pump head and efficiency are the supplied curves (after speed and trim scaling), system head is static + friction; "
                                      "they cross at the operating point; efficiency is 0 at zero flow (and for several pumps at zero delivered head); one row is the operating point itself"}
 
 

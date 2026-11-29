@@ -18,6 +18,7 @@ from eng_toolkit.domains.plot._common import (
     JobHandle,
     choice,
     column_param,
+    factor_param,
     fail,
     flag,
     range_param,
@@ -27,24 +28,24 @@ from eng_toolkit.domains.plot._common import (
     text_param,
     whole,
 )
-from eng_toolkit.domains.plot._data import check_one_source, csv_series, inline_series
+from eng_toolkit.domains.plot._data import apply_factors, check_one_source, csv_series, inline_series
 from eng_toolkit.domains.plot._data import unwrap_phase as unwrap_series
 from eng_toolkit.domains.plot._output import DEFAULT_FORMAT, FORMAT_TEXT, FORMATS, finish, wants_png
 from eng_toolkit.domains.plot._server import server
 from eng_toolkit.domains.plot.xy import KINDS, LEGENDS, SCALES, THEME_NAMES
 
 
-def parse_panels(raw: object, notes: list[str]) -> list[tuple[str, list[str], str, str]]:
+def parse_panels(raw: object, notes: list[str]) -> list[tuple[str, list[str], str, str, float]]:
     records = split_records(raw, "panels", PANELS_RANGE[1])
     if len(records) < PANELS_RANGE[0]:
-        fail("panels", f"'panels' needs {PANELS_RANGE[0]}..{PANELS_RANGE[1]} records 'title|y_columns|y_label|y_scale' separated by ';', got {len(records)} (use plot_xy for one panel)",
+        fail("panels", f"'panels' needs {PANELS_RANGE[0]}..{PANELS_RANGE[1]} records 'title|y_columns|y_label|y_scale|y_factor' separated by ';', got {len(records)} (use plot_xy for one panel)",
              "input.missing" if not records else "input.invalid")
     out = []
     for i, rec in enumerate(records):
         p = f"panels/{i}"
         fields = rec.split("|")
-        if not 2 <= len(fields) <= 4:
-            fail(p, f"panel {i + 1}: expected 'title|y_columns|y_label|y_scale' (2 to 4 fields separated by '|'), got {len(fields)} field(s)")
+        if not 2 <= len(fields) <= 5:
+            fail(p, f"panel {i + 1}: expected 'title|y_columns|y_label|y_scale|y_factor' (2 to 5 fields separated by '|'), got {len(fields)} field(s)")
         title = text_param(fields[0], p, notes=notes)
         cols = [c.strip() for c in fields[1].split(",") if c.strip()]
         if not cols:
@@ -53,8 +54,9 @@ def parse_panels(raw: object, notes: list[str]) -> list[tuple[str, list[str], st
             fail(p, f"panel {i + 1} names a column twice")
         y_label = text_param(fields[2] if len(fields) > 2 else "", p, notes=notes)
         scale = choice(fields[3] if len(fields) > 3 and fields[3].strip() else "linear", p, SCALES)
-        out.append((title, cols, y_label, scale))
-    total = sum(len(c) for _, c, _, _ in out)
+        factor = factor_param(fields[4].strip(), f"{p}") if len(fields) > 4 and fields[4].strip() else 1.0
+        out.append((title, cols, y_label, scale, factor))
+    total = sum(len(c) for _, c, _, _, _ in out)
     if total > MAX_SERIES:
         fail("panels", f"the panels name {total} series in all; at most {MAX_SERIES}", "input.out_of_range", limit=MAX_SERIES)
     return out
@@ -71,13 +73,14 @@ def parse_panels(raw: object, notes: list[str]) -> list[tuple[str, list[str], st
     ),
 )
 def panels(
-    panels: Annotated[str, Field(description="2..6 records 'title|y_columns|y_label|y_scale' joined by ';', e.g. 'Gain|magnitude_db|dB|linear;Phase|phase_deg|deg'.")] = "",
+    panels: Annotated[str, Field(description="2..6 'title|y_columns|y_label|y_scale|y_factor' records joined by ';', e.g. 'Gain|mag_db|dB;Moment|m_nm|kN*m|linear|1e-3'.")] = "",
     data_file: Annotated[str, Field(description="CSV/TXT path with a header row, e.g. ws/<job>/filter_response.csv from dsp_filter_design. Give this or 'series'.")] = "",
     series: Annotated[str, Field(description='Inline JSON series [{"name":"mag","x":[...],"y":[...]}]; panels pick them by name; <=20 series, <=200000 points.')] = "",
     x_column: Annotated[str, Field(description="CSV header name of the shared x column, e.g. 'frequency_hz'; blank = the first column. CSV mode only.")] = "",
     kind: Annotated[str, Field(description="line, scatter, step or stem for every panel; default line.")] = "line",
     markers: Annotated[bool, Field(description="true adds a marker on every drawn point of line/step series in all panels.")] = False,
     x_scale: Annotated[str, Field(description="linear or log for the shared x axis; log refuses zero or negative x (e.g. a 0 Hz row).")] = "linear",
+    x_factor: Annotated[float, Field(description="Multiplier for the shared x values (plotted = factor x column value), e.g. 1000 for s shown as ms; default 1. The x_label stays yours.")] = 1.0,
     x_range: Annotated[str, Field(description="Fixed shared x range 'min,max': plain numbers in the axis unit, no unit text, e.g. '10,4000' (not '10 Hz,4 kHz'); blank = automatic.")] = "",
     x_label: Annotated[str, Field(description="Title of the shared x axis with its unit, e.g. 'Frequency (Hz)'; plain text <= 120 characters.")] = "",
     title: Annotated[str, Field(description="Title above all panels, plain text <= 120 characters, e.g. 'Butterworth low pass'; blank = none.")] = "",
@@ -92,7 +95,7 @@ def panels(
 ) -> ToolResult:
     inputs = {
         "panels": record_text(panels), "data_file": data_file, "series": record_text(series), "x_column": x_column, "kind": kind, "markers": markers,
-        "x_scale": x_scale, "x_range": x_range, "x_label": record_text(x_label), "title": record_text(title), "legend": legend, "grid": grid,
+        "x_scale": x_scale, "x_factor": x_factor, "x_range": x_range, "x_label": record_text(x_label), "title": record_text(title), "legend": legend, "grid": grid,
         "width": width, "height": height, "theme": theme, "unwrap_phase": unwrap_phase, "format": format,
     }
 
@@ -115,7 +118,7 @@ def panels(
         by_name = {}
         if source == "csv":
             wanted, seen = [], set()
-            for i, (_, cols, _, _) in enumerate(specs):
+            for i, (_, cols, _, _, _) in enumerate(specs):
                 for c in cols:
                     if c not in seen:
                         seen.add(c)
@@ -127,8 +130,8 @@ def panels(
                 fail("x_column", "'x_column' selects a CSV column; inline 'series' carry their own x")
             loaded = inline_series(series, notes)
             by_name = {s.column: s for s in loaded}
-            used = {c for _, cols, _, _ in specs for c in cols}
-            for i, (_, cols, _, _) in enumerate(specs):
+            used = {c for _, cols, _, _, _ in specs for c in cols}
+            for i, (_, cols, _, _, _) in enumerate(specs):
                 for c in cols:
                     if c not in by_name:
                         fail(f"panels/{i}", f"panel {i + 1} names {c[:40]!r}, which is not the name of an inline series")
@@ -136,16 +139,27 @@ def panels(
             if unused:
                 notes.append(f"inline series not named by any panel are not drawn: {', '.join(repr(u[:30]) for u in unused[:6])}")
         if unwrap:
-            unwrap_series([by_name[c] for c in dict.fromkeys(c for _, cols, _, _ in specs for c in cols)], notes)
+            unwrap_series([by_name[c] for c in dict.fromkeys(c for _, cols, _, _, _ in specs for c in cols)], notes)
         chart_panels = [
             Panel(series=[dataclasses.replace(by_name[c]) for c in cols], title=t, y_label=yl, y_scale=sc, y_scale_param=f"panels/{i}")
-            for i, (t, cols, yl, sc) in enumerate(specs)
+            for i, (t, cols, yl, sc, _) in enumerate(specs)
         ]
+        xf = factor_param(x_factor, "x_factor")
+        scaled, said = [], []  # per panel: what was applied; a series (column) shared by two panels is scaled once per panel on its own copy
+        for panel, (_, _, _, _, yf) in zip(chart_panels, specs):
+            scaled.append(apply_factors(panel.series, xf, yf, 1.0, said))
+        if said:
+            notes.append(f"style factors applied (plotted = factor x data): x {xf:g}, y per panel " + ", ".join(f"{yf:g}" for *_, yf in specs)
+                         + "; data.series and data.panels axes are in plotted units; the axis titles are yours and must name the plotted unit")
+        scaling = None if all(a is None for a in scaled) else {"x_factor": xf, "y_factors": [yf for *_, yf in specs],
+                                                              "rule": "plotted value = factor x value in the data, per panel; x_range is in plotted units; the data file is unchanged"}
         chart = Chart(
             tool="plot_panels", width=w, height=h, theme=th, kind=k, markers=chart_markers, fill="none", grid=chart_grid, legend=leg,
             title=chart_title, x_label=xlab, x_scale=xs, x_range=xr, panels=chart_panels,
         )
         out = render_xy(chart)
+        if scaling is not None:
+            out.data["scaling"] = scaling
         return finish(handle, out.svg, out.data, notes + out.warnings,
                       {"points_drawn": out.points_drawn, "points_in": out.points_in, "panels": len(chart_panels)}, "points_drawn", fmt)
 

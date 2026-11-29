@@ -11,6 +11,7 @@ bars integrate to 1) or cumulative counts.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
 from typing import Annotated
@@ -35,6 +36,7 @@ from eng_toolkit.domains.plot._common import (
     JobHandle,
     choice,
     column_param,
+    factor_param,
     fail,
     flag,
     name_list,
@@ -48,16 +50,34 @@ from eng_toolkit.domains.plot._common import (
     whole,
 )
 from eng_toolkit.domains.plot._axes import format_value
-from eng_toolkit.domains.plot._data import CsvTable, Series, cell_pointer, check_one_source, csv_series, display, inline_series, numeric_cells
+from eng_toolkit.domains.plot._data import CsvTable, Series, apply_factors, cell_pointer, check_one_source, csv_series, display, inline_series, numeric_cells
 from eng_toolkit.domains.plot._output import DEFAULT_FORMAT, FORMAT_TEXT, FORMATS, finish, wants_png
 from eng_toolkit.domains.plot._server import server
-from eng_toolkit.domains.plot._svg import DASHES, Canvas, num, series_style, text_width
+from eng_toolkit.domains.plot._svg import DASHES, Canvas, fit, num, series_style, text_width
 from eng_toolkit.domains.plot.xy import THEME_NAMES
 
 LEGENDS = ("auto", "off", "top_right", "top_left", "bottom_right", "bottom_left", "right")
 GROUP_FRACTION = 0.8
 CATEGORY_LABEL_CHARS = 24
 VALUE_SIZE = 11
+DEFAULT_WIDTH = 800
+AUTO_WIDTH_FLAT, AUTO_WIDTH_TURNED = 1200, 1600  # an automatic width grows up to these for horizontal and for turned category labels
+TURN_GAP = 2  # px between two turned labels
+TURN_EXTENT_MAX = 0.4  # turned labels take at most this fraction of the chart height
+
+
+@dataclass(frozen=True)
+class _CatPlan:
+    """How the category names are laid out: the chart width, the turn of the names (0, 45 or 90 degrees), and the room they need."""
+    width: int
+    rotation: int = 0
+    min_left: int = 0
+    extra_bottom: int = 0
+
+
+class _Replan(Exception):
+    def __init__(self, plan: _CatPlan):
+        self.plan = plan
 
 
 def _bin_edges(raw: object) -> np.ndarray | None:
@@ -117,11 +137,12 @@ def bar(
     title: Annotated[str, Field(description="Chart title, plain text <= 120 characters, e.g. 'Cycle ranges'; blank = none.")] = "",
     x_label: Annotated[str, Field(description="x axis title with unit, plain text <= 120 characters, e.g. 'Stress range (MPa)'.")] = "",
     y_label: Annotated[str, Field(description="y axis title with unit, plain text <= 120 characters, e.g. 'Cycles'.")] = "",
+    y_factor: Annotated[float, Field(description="Bar mode: multiplier for every value and error bar (plotted = factor x column value), e.g. 1e-3 for N shown as kN; default 1.")] = 1.0,
     y_range: Annotated[str, Field(description="Fixed y axis 'min,max': plain numbers in the axis unit, no unit text, e.g. '0,50' (not '0,50 kN'); blank = automatic from 0.")] = "",
     hlines: Annotated[str, Field(description="Horizontal limit lines 'value,label;...' in y units, e.g. '250,yield;-250,'; at most 10; the y axis grows to show them.")] = "",
     legend: Annotated[str, Field(description="auto (2+ series), off, top_right, top_left, bottom_right, bottom_left or right (outside the plot).")] = "auto",
     grid: Annotated[bool, Field(description="true draws horizontal grid lines at the y ticks; false draws none.")] = True,
-    width: Annotated[int, Field(description="SVG width in px, 200..2400, e.g. 800.")] = 800,
+    width: Annotated[int, Field(description="SVG width in px, 200..2400, e.g. 800; 0 = automatic: 800, wider (up to 1600) when many or long category names need room.")] = 0,
     height: Annotated[int, Field(description="SVG height in px, 200..2400, e.g. 450.")] = 450,
     theme: Annotated[str, Field(description="auto (follows the viewer's light/dark), light, dark, or print (black and grey).")] = "auto",
     format: Annotated[str, Field(description=f"Picture file: {FORMAT_TEXT}.")] = DEFAULT_FORMAT,
@@ -130,7 +151,7 @@ def bar(
     inputs = {
         "mode": mode, "data_file": data_file, "series": record_text(series), "x_column": x_column, "y_columns": y_columns, "err_columns": err_columns,
         "stacking": stacking, "value_labels": value_labels, "bins": bins, "bin_edges": record_text(bin_edges), "histogram": histogram,
-        "title": record_text(title), "x_label": record_text(x_label), "y_label": record_text(y_label), "y_range": y_range, "hlines": record_text(hlines), "legend": legend,
+        "title": record_text(title), "x_label": record_text(x_label), "y_label": record_text(y_label), "y_factor": y_factor, "y_range": y_range, "hlines": record_text(hlines), "legend": legend,
         "grid": grid, "width": width, "height": height, "theme": theme, "format": format,
     }
 
@@ -143,11 +164,14 @@ def bar(
         leg = choice(legend, "legend", LEGENDS)
         th = choice(theme, "theme", THEME_NAMES)
         fmt = choice(format, "format", FORMATS)
-        w, h = whole(width, "width", *SIZE_RANGE), whole(height, "height", *SIZE_RANGE)
+        auto_width = isinstance(width, int) and not isinstance(width, bool) and width == 0
+        w = DEFAULT_WIDTH if auto_width else whole(width, "width", *SIZE_RANGE)
+        h = whole(height, "height", *SIZE_RANGE)
         n_bins = whole(bins, "bins", 0, BINS_RANGE[1])
         if n_bins == 1:
             fail("bins", f"'bins' must be 0 (automatic) or {BINS_RANGE[0]}..{BINS_RANGE[1]}")
         edges_in = _bin_edges(bin_edges)
+        yf = factor_param(y_factor, "y_factor")
         labels = {name: text_param(raw, name, notes=notes) for name, raw in (("title", title), ("x_label", x_label), ("y_label", y_label))}
         yr = range_param(y_range, "y_range")
         h_lines = ref_lines(hlines, "hlines", notes)
@@ -159,6 +183,9 @@ def bar(
                 fail("bin_edges", "give either 'bins' or 'bin_edges', not both")
             if ecols:
                 fail("err_columns", "error bars go with bar mode, not with a histogram")
+            if yf != 1.0:
+                fail("y_factor", "'y_factor' goes with bar mode; scale the column before a histogram (the bin edges are in the unit of the data)")
+            scaling = None
             values, vname, vpointer = _histogram_values(handle, source, data_file, series, ycols, notes)
             spec = _histogram(values, n_bins, edges_in, hist_mode, notes, vpointer)
             spec["value_name"] = vname
@@ -166,10 +193,13 @@ def bar(
             if n_bins or edges_in is not None:
                 fail("bins" if n_bins else "bin_edges", "'bins' and 'bin_edges' go with mode histogram")
             spec = _bars(handle, source, data_file, series, xcol, ycols, ecols, notes)
+            scaling = apply_factors(spec["series"], 1.0, yf, 1.0, notes)
             if stack == "stacked" and any(s.err is not None for s in spec["series"]):
                 fail("err_columns" if source == "csv" else "series", "error bars cannot be drawn on stacked bars; use stacking grouped")
         spec["source_param"] = "data_file" if source == "csv" else "series"
-        svg, data, drawn, zero_height = _render(spec, m, stack, vlabels, chart_grid, leg, th, w, h, labels, yr, h_lines, notes)
+        svg, data, drawn, zero_height = _render(spec, m, stack, vlabels, chart_grid, leg, th, w, h, labels, yr, h_lines, notes, auto_width)
+        if scaling is not None:
+            data["scaling"] = scaling
         return finish(handle, svg, data, notes, {"bars_drawn": drawn, "zero_height_bars": zero_height}, "bars_drawn", fmt)
 
     return run("plot_bar", inputs, compute, engines=("pypdfium2",) if wants_png(format) else ())
@@ -267,11 +297,98 @@ def _bars(handle: JobHandle, source: str, data_file, series, xcol: str, ycols: l
 # ----------------------------------------------------------------------------------------------- drawing
 
 
-def _render(spec: dict, mode: str, stack: str, vlabels: bool, grid: bool, leg: str, theme: str, W: int, H: int, labels: dict, yr, h_lines: list[tuple[float, str]], notes: list[str]):
+def _render(spec: dict, mode: str, stack: str, vlabels: bool, grid: bool, leg: str, theme: str, W: int, H: int, labels: dict, yr, h_lines: list[tuple[float, str]], notes: list[str],
+            auto_width: bool = False):
+    """Draw the chart.  The category names are laid out first as plain horizontal text; when they do not fit, the plan grows (a wider chart
+    when the width is automatic, then names turned 45 or 90 degrees with room for them) and the drawing is made again."""
+    plan = _CatPlan(W)
+    for attempt in range(8):
+        trial = list(notes)
+        try:
+            out = _render_pass(spec, mode, stack, vlabels, grid, leg, theme, H, labels, yr, h_lines, trial, auto_width, plan, attempt == 7)
+        except _Replan as again:
+            plan = again.plan
+            continue
+        notes[:] = trial
+        return out
+    raise AssertionError("the category layout did not settle")  # unreachable: the last attempt never asks for a new plan
+
+
+def _turn_extent(rotation: int) -> float:
+    """Horizontal room one turned name needs between neighbours: its line height over the sine of the turn."""
+    return 1.2 * TICK_SIZE / math.sin(math.radians(rotation)) + TURN_GAP
+
+
+def _turn_budget(rotation: int, H: int) -> float:
+    """Pixels along the text of a turned name: the 24-character limit, or less when the chart is low."""
+    s, c = math.sin(math.radians(rotation)), math.cos(math.radians(rotation))
+    return min(CATEGORY_LABEL_CHARS * 0.6 * TICK_SIZE, max(3 * TICK_SIZE, (TURN_EXTENT_MAX * H - TICK_SIZE * c) / s))
+
+
+def _turned_texts(cats: list[str], rotation: int, H: int) -> list[str]:
+    budget = _turn_budget(rotation, H)
+    return [fit(c_, budget, TICK_SIZE)[0] for c_ in cats]
+
+
+def _plan_categories(cats: list[str], plan: _CatPlan, pw: float, auto: bool, H: int, ph0: float) -> _CatPlan:
+    """The smallest change of ``plan`` after which every category name fits: wider (automatic width only), then turned.  Never smaller or
+    less turned than ``plan``, so repeated planning ends."""
+    n = len(cats)
+    if n < 2:
+        return plan
+    overhead = plan.width - pw  # left + right margins, the same at every width
+    flat = [text_width(fit(c, CATEGORY_LABEL_CHARS * 0.6 * TICK_SIZE, TICK_SIZE)[0], TICK_SIZE) for c in cats]
+    need_flat = max((a + b) / 2 + LABEL_GAP_X for a, b in zip(flat, flat[1:]))
+    max_extra = min(TURN_EXTENT_MAX * H - TICK_SIZE, ph0 - MIN_PLOT - 10)
+
+    def width_for(need_band: float, cap: int) -> int | None:
+        if pw >= n * need_band:
+            return plan.width
+        wanted = int(math.ceil((overhead + n * need_band) / 10.0) * 10)
+        return wanted if auto and wanted <= max(cap, plan.width) else None
+
+    options = []
+    if plan.rotation == 0:
+        options.append((0, need_flat, AUTO_WIDTH_FLAT))
+    options += [(r, _turn_extent(r), AUTO_WIDTH_TURNED) for r in (45, 90) if r >= plan.rotation]
+    for rotation, need_band, cap in options:
+        extra, min_left = 0, 0
+        if rotation:
+            if max_extra < 2 * TICK_SIZE:
+                continue
+            texts = _turned_texts(cats, rotation, H)
+            s, c = math.sin(math.radians(rotation)), math.cos(math.radians(rotation))
+            extra = int(math.ceil(max(text_width(t, TICK_SIZE) * s + TICK_SIZE * c for t in texts) - TICK_SIZE))
+            if extra > max_extra:
+                continue
+        width = width_for(need_band, cap)
+        if width is None:
+            continue
+        if rotation:  # the first names reach to the left of the plot: room for them
+            band = (width - overhead) / n
+            min_left = int(math.ceil(max(text_width(t, TICK_SIZE) * c + 6 - (i + 0.5) * band for i, t in enumerate(texts)) + PAD))
+        return _CatPlan(max(width, plan.width), rotation, max(min_left, plan.min_left if rotation == plan.rotation else 0, 0), max(extra, plan.extra_bottom if rotation == plan.rotation else 0))
+    # nothing fits (a fixed narrow width, or more categories than fit at 1600 px, about 100): the most turned names, as wide as allowed
+    rotation = 90 if max_extra >= 2 * TICK_SIZE else 0
+    width = max(plan.width, AUTO_WIDTH_TURNED if auto else plan.width)
+    extra = min_left = 0
+    if rotation:
+        texts = _turned_texts(cats, 90, H)
+        extra = int(math.ceil(max(text_width(t, TICK_SIZE) for t in texts) - TICK_SIZE))
+        extra = min(extra, int(max_extra))
+        band = (width - overhead) / n
+        min_left = int(math.ceil(max(6 - (i + 0.5) * band for i in range(n)) + PAD))
+    return _CatPlan(width, rotation, max(min_left, plan.min_left if rotation == plan.rotation else 0), max(extra, plan.extra_bottom if rotation == plan.rotation else 0))
+
+
+def _render_pass(spec: dict, mode: str, stack: str, vlabels: bool, grid: bool, leg: str, theme: str, H: int, labels: dict, yr, h_lines: list[tuple[float, str]], notes: list[str],
+                 auto_width: bool, plan: _CatPlan, last: bool):
     texts = Texts()
     hist = mode == "histogram"
+    W = plan.width
     top = PAD + (TITLE_BAND if labels["title"] else 0)
-    bottom_margin = PAD + X_TICK_BAND + (LABEL_BAND if labels["x_label"] else 0)
+    ph0 = H - top - (PAD + X_TICK_BAND + (LABEL_BAND if labels["x_label"] else 0))
+    bottom_margin = PAD + X_TICK_BAND + plan.extra_bottom + (LABEL_BAND if labels["x_label"] else 0)
     ph = H - top - bottom_margin
     if ph < MIN_PLOT:
         fail("height", f"a height of {H} px leaves {ph} px for the plot area; at least {MIN_PLOT} px are needed", "input.out_of_range", needed_px=MIN_PLOT)
@@ -305,7 +422,7 @@ def _render(spec: dict, mode: str, stack: str, vlabels: bool, grid: bool, leg: s
     ya.set_pixels(bottom, top)
     ya.shown = thin([ya.px(t) for t in ya.ticks], [TICK_SIZE] * len(ya.ticks), LABEL_GAP_Y)
     max_w = max([wd for wd, s in zip(label_widths(ya.labels, TICK_SIZE), ya.shown) if s] or [0.0])
-    left = PAD + (LABEL_BAND if labels["y_label"] else 0) + TICK_LEN + TICK_GAP + math.ceil(max_w)
+    left = max(PAD + (LABEL_BAND if labels["y_label"] else 0) + TICK_LEN + TICK_GAP + math.ceil(max_w), plan.min_left)
 
     # x: histogram numeric over the edges, bars categorical
     if hist:
@@ -335,6 +452,10 @@ def _render(spec: dict, mode: str, stack: str, vlabels: bool, grid: bool, leg: s
     if pw < MIN_PLOT:
         fail("width", f"a width of {W} px leaves {pw:.0f} px for the plot area; at least {MIN_PLOT} px are needed", "input.out_of_range", needed_px=MIN_PLOT)
     plot_right = left + pw
+    if not hist and not last:
+        wanted = _plan_categories(cats, plan, pw, auto_width, H, ph0)
+        if wanted != plan:
+            raise _Replan(wanted)
     base = ya.px(0.0) if ya.contains(0.0) else (ya.p0 if ya.lo > 0 else ya.p1)
 
     rects: list[tuple[float, float, float, float, int, float]] = []  # x, y, w, h, series index, value
@@ -491,14 +612,25 @@ def _render(spec: dict, mode: str, stack: str, vlabels: bool, grid: bool, leg: s
                 cv.text(xa.px(t), bottom + TICK_LEN + TICK_GAP + 10, lab, size=TICK_SIZE, anchor="middle", role="muted")
     else:
         bandw = pw / len(cats)
-        cat_text = [texts.fit(c, CATEGORY_LABEL_CHARS * 0.6 * TICK_SIZE, TICK_SIZE, f"category {i + 1}") for i, c in enumerate(cats)]
         centres = [left + (i + 0.5) * bandw for i in range(len(cats))]
-        cat_shown = thin(centres, label_widths(cat_text, TICK_SIZE), LABEL_GAP_X)
+        if plan.rotation:
+            cat_text = [texts.fit(c, _turn_budget(plan.rotation, H), TICK_SIZE, f"category {i + 1}") for i, c in enumerate(cats)]
+            cat_shown = thin(centres, [_turn_extent(plan.rotation)] * len(cats), 0.0)
+        else:
+            cat_text = [texts.fit(c, CATEGORY_LABEL_CHARS * 0.6 * TICK_SIZE, TICK_SIZE, f"category {i + 1}") for i, c in enumerate(cats)]
+            cat_shown = thin(centres, label_widths(cat_text, TICK_SIZE), LABEL_GAP_X)
         for c, x, show in zip(cat_text, centres, cat_shown):
-            if show:
+            if not show:
+                continue
+            if plan.rotation:  # the end of the name sits under its tick; the name runs down and to the left
+                cv.text(x + TICK_SIZE * 0.35, bottom + TICK_LEN + TICK_GAP + 6, c, size=TICK_SIZE, anchor="end", role="muted", rotate=-plan.rotation)
+            else:
                 cv.text(x, bottom + TICK_LEN + TICK_GAP + 10, c, size=TICK_SIZE, anchor="middle", role="muted")
         if not all(cat_shown):
-            notes.append(f"{len(cats) - sum(cat_shown)} of {len(cats)} category labels were left out so that the others do not overlap")
+            left_out = [cats[i] for i, shown in enumerate(cat_shown) if not shown]
+            listed = ", ".join(repr(c[:30]) for c in left_out[:6]) + (f" and {len(left_out) - 6} more" if len(left_out) > 6 else "")
+            notes.append(f"{len(left_out)} of {len(cats)} category labels were left out ({listed}): they do not fit side by side even when turned" + ("" if auto_width else "; raise 'width' or leave it at 0 (automatic)")
+                         + "; the bars are still drawn and every name is in data.categories")
     if labels["y_label"]:
         cv.text(left - TICK_LEN - TICK_GAP - math.ceil(max_w) - 6, (top + bottom) / 2, texts.fit(labels["y_label"], ph, LABEL_SIZE, "y label"), size=LABEL_SIZE, anchor="middle", rotate=-90)
     if labels["x_label"]:
@@ -545,7 +677,8 @@ def _render(spec: dict, mode: str, stack: str, vlabels: bool, grid: bool, leg: s
     else:
         data["categories"] = cats
         data["category_labels_shown"] = [c for c, s in zip(cat_text, cat_shown) if s]
-        data["category_layout"] = {"band_px": pw / len(cats), "group_fraction": GROUP_FRACTION, "bar_px": (pw / len(cats)) * GROUP_FRACTION / (len(series_list) if stack == "grouped" else 1)}
+        data["category_layout"] = {"band_px": pw / len(cats), "group_fraction": GROUP_FRACTION, "bar_px": (pw / len(cats)) * GROUP_FRACTION / (len(series_list) if stack == "grouped" else 1),
+                                  "label_rotation_deg": plan.rotation, "width_automatic": auto_width, "width_px": W, "labels_left_out": len(cats) - sum(cat_shown)}
         data["series"] = [{"name": s.name, "column": s.label, "values": s.y, "err": s.err, "colour_index": series_style(j)[0]} for j, s in enumerate(series_list)]
     return svg, data, drawn, zero_height
 

@@ -182,7 +182,7 @@ pressures warn. With vapour pressure supplied, cavitation risk is checked using
 
 ### System curve table of a one-pump network (`curve_points`, round 3, judge F1-2)
 
-`curve_points` (0 = off, 2..200) with exactly one pump writes `system_curve.csv` with columns `flow_m3_s,system_head_m,pump_head_m,is_operating_point`
+`curve_points` (0 = off, 2..200) with exactly one pump writes `system_curve.csv` with columns `flow_m3_s,flow_m3_h,flow_l_min,system_head_m,pump_head_m,is_operating_point` (round 4, judge F1-15: `flow_m3_h` = 3600 x `flow_m3_s` and `flow_l_min` = 60000 x `flow_m3_s`, so a chart can use m3/h or L/min; the m3/s column stays)
 over 0 .. the flow at which the pump head falls to zero (poly pump `2 H0/(a + sqrt(a^2 + 4 b H0))`, points pump: its last flow), and
 `data.operating_point` (`flow_m3_s`, `head_m`, `system_head_m`, `pump_head_m`) with `data.curve_table`. The operating point is inserted as one more row (flag 1),
 so the two columns are equal there and a plot can mark it. System head at Q: the pump is taken out and its flow prescribed (a demand of Q at the suction
@@ -250,7 +250,7 @@ also appear in [USBR Engineering Monograph 40](https://usbr.gov/tsc/techreferenc
 
 ### Pump and system curve table (`curve_points`, round 3, judge F1-2)
 
-`curve_points` (0 = off, 2..500) writes `system_curve.csv`: `flow_m3_s,system_head_m,pump_head_m,efficiency,is_operating_point` over 0 .. the end of the pump curve
+`curve_points` (0 = off, 2..500) writes `system_curve.csv`: `flow_m3_s,flow_m3_h,flow_l_min,system_head_m,pump_head_m,efficiency,is_operating_point` (`flow_m3_h` = 3600 x `flow_m3_s`, `flow_l_min` = 60000 x `flow_m3_s`, round 4, judge F1-15) over 0 .. the end of the pump curve
 (single and series: the smallest last flow of the pumps; parallel: the summed flows at the lowest common head), after speed and trim scaling, with the operating point inserted as a row (flag 1).
 `system_head_m` is the same function that sets the operating point (static + `K Q^2`, or static + Darcy-Weisbach friction and minor losses). `pump_head_m` is the model's pump
 side: heads added at a common flow for series, flows added at a common head and inverted by bisection for parallel. `efficiency` is hydraulic power over shaft power of the running pumps

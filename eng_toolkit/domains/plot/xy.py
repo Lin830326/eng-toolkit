@@ -17,6 +17,7 @@ from eng_toolkit.domains.plot._common import (
     band_param,
     choice,
     column_param,
+    factor_param,
     fail,
     flag,
     name_list,
@@ -28,7 +29,7 @@ from eng_toolkit.domains.plot._common import (
     text_param,
     whole,
 )
-from eng_toolkit.domains.plot._data import check_one_source, csv_series, inline_series
+from eng_toolkit.domains.plot._data import apply_factors, check_one_source, csv_series, inline_series
 from eng_toolkit.domains.plot._data import unwrap_phase as unwrap_series
 from eng_toolkit.domains.plot._output import DEFAULT_FORMAT, FORMAT_TEXT, FORMATS, finish, wants_png
 from eng_toolkit.domains.plot._server import server
@@ -76,6 +77,9 @@ def xy(
     y2_label: Annotated[str, Field(description="Right axis title including its unit, e.g. 'Phase (deg)'; used together with y2_columns.")] = "",
     x_scale: Annotated[str, Field(description="linear or log; a log x axis refuses zero or negative x values (nothing is dropped silently).")] = "linear",
     y_scale: Annotated[str, Field(description="linear or log for the left axis; log refuses zero or negative y values.")] = "linear",
+    x_factor: Annotated[float, Field(description="Multiplier for every x value (plotted = factor x column value), e.g. 3600 for m3/s shown as m3/h; default 1. The x_label stays yours.")] = 1.0,
+    y_factor: Annotated[float, Field(description="Multiplier for every left-axis y value, e.g. 1e-3 for N*m shown as kN*m; default 1. y_range, hlines, marker use plotted units.")] = 1.0,
+    y2_factor: Annotated[float, Field(description="Multiplier for the right-axis series (y2_columns); default 1.")] = 1.0,
     x_range: Annotated[str, Field(description="Fixed x axis 'min,max': plain numbers in the axis unit, no unit text, e.g. '0,4000' (not '0,10 s'); blank = automatic.")] = "",
     y_range: Annotated[str, Field(description="Fixed left-axis 'min,max': plain numbers in the axis unit, no unit text, e.g. '-80,5'; blank = automatic; outside points are clipped.")] = "",
     hlines: Annotated[str, Field(description="Horizontal reference lines 'value,label;...' in left-axis units, e.g. '250,yield;-250,'; at most 10.")] = "",
@@ -94,7 +98,7 @@ def xy(
     inputs = {
         "data_file": data_file, "series": record_text(series), "x_column": x_column, "y_columns": y_columns, "y2_columns": y2_columns, "kind": kind,
         "markers": markers, "fill": fill, "title": record_text(title), "x_label": record_text(x_label), "y_label": record_text(y_label),
-        "y2_label": record_text(y2_label), "x_scale": x_scale, "y_scale": y_scale, "x_range": x_range, "y_range": y_range, "hlines": record_text(hlines),
+        "y2_label": record_text(y2_label), "x_factor": x_factor, "y_factor": y_factor, "y2_factor": y2_factor, "x_scale": x_scale, "y_scale": y_scale, "x_range": x_range, "y_range": y_range, "hlines": record_text(hlines),
         "vlines": record_text(vlines), "band": record_text(band), "marker": record_text(marker), "legend": legend, "grid": grid, "width": width, "height": height,
         "theme": theme, "unwrap_phase": unwrap_phase, "format": format,
     }
@@ -138,6 +142,7 @@ def xy(
             unwrap_series(loaded, notes)
         for s in loaded:
             s.axis = "y2" if s.column in y2cols else "y"
+        scaling = apply_factors(loaded, factor_param(x_factor, "x_factor"), factor_param(y_factor, "y_factor"), factor_param(y2_factor, "y2_factor"), notes)
         if len(kinds) > 1:
             if len(kinds) != len(loaded):
                 fail("kind", f"'kind' lists {len(kinds)} kinds for {len(loaded)} series; give one kind, or one per series in order")
@@ -151,6 +156,8 @@ def xy(
             panels=[Panel(series=loaded, y_label=labels["y_label"], y_scale=ys, y_range=yr, y2_label=labels["y2_label"], hlines=h_lines, band=bd)],
         )
         out = render_xy(chart)
+        if scaling is not None:
+            out.data["scaling"] = scaling
         return finish(handle, out.svg, out.data, notes + out.warnings,
                       {"points_drawn": out.points_drawn, "points_in": out.points_in, "series": len(loaded)}, "points_drawn", fmt)
 
