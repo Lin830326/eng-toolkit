@@ -19,8 +19,8 @@ and adds per-face colours and face identity.
 | `highlight` | `""` | `color_by="highlight"` only: face ids `F<n>` separated by commas or blanks (`F3,F7`, ranges `F14-F19`), or **named groups with a colour each**, `bends: F5,F12; holes: F3-F4; ribs: F14-F19` (see "Highlight groups"); required there, refused with any other `color_by` |
 | `preview` | `png` | `png`: a PNG picture next to the GLB, isometric view plus small front, top and right views, legend and size in mm; `iso`: the isometric view only; `none`: the GLB alone; anything else is `input.invalid` at `/preview` (see "The PNG preview") |
 | `inline_image` | `true` | the PNG also comes back as an MCP image block in the reply when it is at most 600 kB (`eng_toolkit/gateway/images.py`, see `docs/plot/design.md`, "PNG output"); `false`: the path only. The structured result is the same either way; a PNG above the limit is not attached and a warning says so |
-| `process`, `tool_axis`, `limits` | `cnc_milling`, `""` (= `+z`), `""` | `color_by="dfm"` only, the same values and JSON semantics as `geometry_check_dfm`; with another `color_by` they are validated and a warning says they were not used. An empty `tool_axis` is `+z` with the warning "tool_axis defaulted to +z: the shop's setup may differ" and `data.tool_axis_defaulted: true` (cnc_milling and `color_by="dfm"` only) |
-| `focus` | `""` | a close-up panel in the PNG, framed on these faces: face ids `F3,F7` (ranges `F14-F19`), the name of a `highlight` group, or with `color_by="dfm"` a finding `D2` (see "Close-up, rings and flagged share"); no panel when empty; a bad token is `input.invalid` at `/focus`, a face the model lacks `geometry.unknown_entity` at `/focus`; with `preview="none"` a warning says no picture was made |
+| `process`, `tool_axis`, `limits` | `cnc_milling`, `""` (= `+z`), `""` | `color_by="dfm"` only, the same values and JSON semantics as `geometry_check_dfm` (`tool_axis` `all` colours the axis with the fewest errors, `data.tool_axis`; the "verdict depends on the setup axis" warning is the same); with another `color_by` they are validated and a warning says they were not used. An empty `tool_axis` is `+z` with the warning "tool_axis defaulted to +z: the shop's setup may differ" and `data.tool_axis_defaulted: true` (cnc_milling and `color_by="dfm"` only) |
+| `focus` | `""` | a close-up panel in the PNG, framed on these faces: face ids `F3,F7` (ranges `F14-F19`), the name of a `highlight` group, with `color_by="dfm"` a finding `D2`, or `worst` (the finding to look at first, see "Close-up, rings and flagged share"); no panel when empty; a bad token is `input.invalid` at `/focus` (also `worst` with another `color_by`), a face the model lacks `geometry.unknown_entity` at `/focus`; with `preview="none"` a warning says no picture was made |
 | `max_seconds` | 120 | wall-clock budget, 1 to 600 s, `dfm.Deadline` as in `geometry_check_dfm`, checked between steps (read, the triangle estimate, inventory, rules, before every face of the meshing, every edge, write); the faces are meshed one at a time, so the budget is honoured within one face's meshing time, but a running OpenCASCADE call (one face) cannot be interrupted. It applies to every `color_by`, not only `dfm`, because reading, the inventory and the meshing are OpenCASCADE calls too |
 | `mesh_deflection` | `0.01 mm` | chord error, 0.001 mm to 100 mm (`geometry_convert`'s parser and range), angular limit 0.5 rad |
 | `name` | `view` | stem of the GLB and name of its node: `[A-Za-z0-9_-]{1,64}`; empty = the input file's stem (`geometry_convert`'s rule) |
@@ -270,6 +270,18 @@ three holes paints the whole bottom face red, so the reader takes the bottom for
   concerned, at the marked points", or for an edge or point finding "F1 is coloured because of D26, D27, D28 (cnc.min_wall 0.94 mm),
   found at 3 points or edges on it, not over the whole face (area not measured): see the rings". The share is an upper bound and its
   basis is in the data; no footprint is invented for an edge or a point.
+
+Round 4 (judge items C1-9 and S3-1):
+
+* **`focus="worst"`** (with `color_by="dfm"`) frames the finding to look at first, without the caller counting `D<n>`: the highest severity,
+  then the largest relative violation of its limit (`1 - measured / limit` for a minimum, `measured / limit - 1` for a maximum; a sharp corner is
+  1), then the most `uncut_depth_mm`, then the first in `geometry_check_dfm`'s order (`view.worst_finding`). It is then framed as that `D<n>`
+  (`data.focus.findings`); words and ids may be mixed (`worst, F3`). With no finding the picture is made without a close-up and a warning says
+  so; with any other `color_by` it is `input.invalid` at `/focus`.
+* **Z up.** Every viewer draws Z up, so a part built with its longest side along Y lies on its side. When the longest bounding-box side is Y (more
+  than 1 % over X and Z) and the smallest is not Z (a plate lying flat, or X and Z equal, is not warned about), `warnings` has "Z is up in the
+  pictures: your part is longer in Y (X 60 x Y 100 x Z 80 mm): build it with Z up if you want it upright". `geometry_make_part` says the same
+  (`view.orientation_warning`).
 
 Expected on the KiCad heatsink with `{"min_wall": "1 mm", "tool_radius": "1.5 mm"}`, `tool_axis +z`: 28 rings (22 corner radii, 3 deep
 holes, 3 ligaments), the ligaments labelled `D26 D27 D28`; the PNG has the isometric, front/top/right and a "from the back" panel (the

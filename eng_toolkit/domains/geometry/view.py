@@ -20,8 +20,9 @@ import re
 import struct
 import time
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -40,6 +41,7 @@ PREVIEW_SECONDS = 60.0  # wall-clock budget of the picture alone; past it the PN
 # OpenCASCADE's mesher holds about 6.6 kB per triangle while it works (a 603,802-triangle sphere took 4.1 GB), so 600,000
 # triangles is about 4 GB.  The cap is checked before meshing (estimate) and after every face (count).
 MAX_TRIANGLES = 600_000
+PICTURE_CHORD_FRACTION = 5e-4  # make_part's picture: the chord error is at least this fraction of the part's diagonal
 MEMORY_PER_TRIANGLE_KB = 6.6
 MAX_FACES = 20000  # faces of a model coloured by none, face_kind or highlight; dfm keeps its own limit (dfm.MAX_FACES)
 MAX_SECONDS = (1, 600)
@@ -228,11 +230,13 @@ class FocusRequest:
     faces: tuple[int, ...]  # face ids named directly or through a highlight group
     groups: tuple[str, ...]
     findings: tuple[int, ...]  # D<n> numbers
+    worst: bool = False  # 'worst' was named: the highest-severity finding of a DFM view (resolved into ``findings`` once they are known)
 
 
 def parse_focus(raw: str, groups: list[tuple[str, list[int]]], mode: str) -> FocusRequest | None:
     """``focus``: face ids ``F3,F7`` (ranges ``F14-F19``), names of highlight groups, and, with color_by 'dfm', finding ids
-    ``D2``.  Empty text is no focus.  A name that is none of these is refused at ``/focus`` with the allowed ones."""
+    ``D2``, or ``worst`` (also only with 'dfm': the highest-severity finding).  Empty text is no focus.  A name that is none of
+    these is refused at ``/focus`` with the allowed ones."""
     if not isinstance(raw, str) or not raw.strip():
         return None
     if len(raw) > MAX_TEXT_CHARS:
@@ -241,6 +245,7 @@ def parse_focus(raw: str, groups: list[tuple[str, list[int]]], mode: str) -> Foc
     faces: set[int] = set()
     group_names: list[str] = []
     findings: list[int] = []
+    worst = False
     tokens: list[str] = []
     for part in (p.strip() for p in re.split(r"[,;]+", raw)):
         if not part:
@@ -257,6 +262,10 @@ def parse_focus(raw: str, groups: list[tuple[str, list[int]]], mode: str) -> Foc
             name, ids = named[token.lower()]
             group_names.append(name)
             faces.update(ids)
+        elif token.lower() == "worst":
+            if mode != "dfm":
+                raise _failure("input.invalid", "/focus", "'worst' is the highest-severity DFM finding; it needs color_by 'dfm'")
+            worst = True
         elif FACE_TOKEN.fullmatch(token):
             face_tokens.append(token)
         elif FINDING_TOKEN.fullmatch(token):
@@ -268,14 +277,14 @@ def parse_focus(raw: str, groups: list[tuple[str, list[int]]], mode: str) -> Foc
             raise _failure(
                 "input.invalid",
                 "/focus",
-                f"{shown!r} is not a face id (F3, F14-F19), a highlight group name or, with color_by 'dfm', a finding id (D2)",
+                f"{shown!r} is not a face id (F3, F14-F19), a highlight group name or, with color_by 'dfm', a finding id (D2) or 'worst'",
                 groups=[name for name, _ in named.values()],
             )
     if face_tokens:
         faces.update(_read_ids(face_tokens, "/focus"))
-    if not (faces or findings):
+    if not (faces or findings or worst):
         raise _failure("input.missing", "/focus", "no face id, group name or finding id in the text; write e.g. 'F3,F7'")
-    return FocusRequest(tuple(sorted(faces)), tuple(dict.fromkeys(group_names)), tuple(dict.fromkeys(findings)))
+    return FocusRequest(tuple(sorted(faces)), tuple(dict.fromkeys(group_names)), tuple(dict.fromkeys(findings)), worst)
 
 
 def palette_for(mode: str, groups: list[tuple[str, list[int]]]) -> tuple[tuple[str, str, str], ...]:
@@ -670,8 +679,9 @@ def view(
         raise dfm.unsupported_process(process)
     axis_defaulted = not tool_axis.strip()
     axis_name = parse_word(tool_axis, "/tool_axis") or dfm.DEFAULT_TOOL_AXIS
-    if axis_name not in dfm.AXES:
-        raise _failure("input.invalid", "/tool_axis", f"{tool_axis!r} is not one of {list(dfm.AXES)}", allowed=list(dfm.AXES))
+    if axis_name not in dfm.AXES and axis_name not in dfm.ALL_AXES:
+        allowed = [*dfm.AXES, *dfm.ALL_AXES]
+        raise _failure("input.invalid", "/tool_axis", f"{tool_axis!r} is not one of {allowed}", allowed=allowed)
     limit_mm = dfm.parse_limits(process_name, limits)  # the validator of geometry_check_dfm: /limits or /limits/<key>
     parse_word(mesh_deflection, "/mesh_deflection")
     deflection_mm = conversion.parse_deflection(mesh_deflection)
@@ -735,11 +745,16 @@ def view(
         )
 
     warnings: list[str] = []
+    upright = orientation_warning([hi - lo for lo, hi in zip(props.bbox_min_mm, props.bbox_max_mm)])
+    if upright:
+        warnings.append(upright)
     findings: list[dfm.Finding] = []
     report: dfm.Report | None = None
     if mode == "dfm":
         report = dfm.run(process_name, solid, inv, limit_mm, axis_name, deadline=deadline)  # before meshing: the same facts as geometry_check_dfm
         deadline("rules")
+        if report.tool_axis:
+            axis_name = report.tool_axis  # 'all': the axis with the fewest errors
         rank = {severity: i for i, severity in enumerate(dfm.SEVERITIES)}
         findings = sorted(report.findings, key=lambda f: (rank[f.severity], f.rule))  # geometry_check_dfm's order: D<n> is its n-th finding
         warnings.extend(report.warnings)
@@ -753,6 +768,14 @@ def view(
             )
     elif limits.strip() or process_name != "cnc_milling" or axis_name != "+z":
         warnings.append("process, tool_axis and limits apply to color_by 'dfm' only; they were checked and then not used")
+
+    if focus_request is not None and focus_request.worst:
+        worst_n = worst_finding(findings)
+        if worst_n is None:
+            warnings.append("focus 'worst': geometry_check_dfm reports no finding for this part with these limits, so there is nothing to frame")
+            focus_request = focus_request if (focus_request.faces or focus_request.findings) else None
+        else:
+            focus_request = replace(focus_request, findings=tuple(dict.fromkeys((*focus_request.findings, worst_n))))
 
     def size_budget(triangles_so_far: int) -> None:  # second line of defence, checked after every face
         if triangles_so_far > MAX_TRIANGLES:
@@ -1215,6 +1238,26 @@ class FindingMarker:
     label: str  # written next to the ring, or "" when the rule already has MARKER_LABELS_PER_RULE labelled rings
 
 
+def worst_finding(findings: list[dfm.Finding]) -> int | None:
+    """The number n of the finding D<n> that ``focus='worst'`` frames: the highest severity first, then the largest relative
+    violation of its limit (1 - measured / limit for a minimum, measured / limit - 1 for a maximum; a sharp corner is 1), then
+    the most material left uncut, then the first in geometry_check_dfm's order.  None when there is no finding."""
+    rank = {severity: i for i, severity in enumerate(dfm.SEVERITIES)}
+
+    def key(item: tuple[int, dfm.Finding]):
+        n, f = item
+        badness = 0.0
+        if f.measured is not None and f.limit:
+            ratio = f.measured / f.limit
+            badness = ratio - 1.0 if "<=" in f.test.split(",")[0] else 1.0 - ratio
+        uncut = f.extra.get("uncut_depth_mm") if isinstance(f.extra, dict) else None
+        uncut = float(uncut) if isinstance(uncut, (int, float)) and not isinstance(uncut, bool) else 0.0
+        return (rank[f.severity], -badness, -uncut, n)
+
+    ranked = sorted(enumerate(findings, start=1), key=key)
+    return ranked[0][0] if ranked else None
+
+
 def _finding_markers(findings: list[dfm.Finding]) -> list[FindingMarker]:
     """A ring for each error and warning finding that has a point (errors first, at most MAX_MARKERS).  The first
     MARKER_LABELS_PER_RULE rings of a rule, and at most MARKER_LABELS in all, carry the finding id: 22 corner radii must not
@@ -1469,4 +1512,76 @@ def _losses(source: Path, deflection_mm: float, float32_bound: float, fm: brep.F
     return losses
 
 
-__all__ = ["COLOR_MODES", "PALETTES", "glb_bytes", "pointer", "read_back", "srgb_to_linear", "view"]
+ORIENTATION_TOLERANCE = 0.01  # sizes closer than 1 % are equal when the longest and the smallest side are found
+
+
+def orientation_warning(size_mm: Sequence[float]) -> str | None:
+    """The sentence for a part that Z-up viewers draw lying on its side: its longest side is along Y and its smallest side is
+    not Z (a plate lying flat, or a shaft whose X and Z sizes are equal, is not warned about).  ``size_mm`` = (x, y, z)."""
+    sx, sy, sz = (float(v) for v in size_mm)
+    if not (sy > sx * (1.0 + ORIENTATION_TOLERANCE) and sy > sz * (1.0 + ORIENTATION_TOLERANCE)):
+        return None
+    if not sx < sz * (1.0 - ORIENTATION_TOLERANCE):  # the smallest side is Z (or ties with it)
+        return None
+    return (
+        f"Z is up in the pictures: your part is longer in Y (X {_length_text(sx)} x Y {_length_text(sy)} x Z {_length_text(sz)} mm): "
+        "build it with Z up if you want it upright"
+    )
+
+
+def part_picture(
+    job: JobHandle,
+    solid: brep.Solid,
+    *,
+    stem: str,
+    source_name: str,
+    preview: str,
+    deflection_mm: float,
+    deadline,
+) -> Picture | None:
+    """The PNG of a part built by ``geometry_make_part`` (grey, same sheet as ``geometry_view`` with color_by 'none'): the
+    isometric view for ``preview`` 'iso', that plus front, top and right for 'png'.  None for 'none'.  A part the picture
+    cannot be drawn for (too many faces or triangles) gives a Picture without a file and a warning, never a failure."""
+    if preview == "none":
+        return None
+    if solid.faces > MAX_FACES:
+        return Picture(None, {"file": None, "reason": "too many faces"}, [f"No picture was drawn: the part has {solid.faces} faces; the limit is {MAX_FACES}"])
+    props = brep.mass_properties(solid)
+    diagonal = math.dist(props.bbox_min_mm, props.bbox_max_mm)
+    chord = max(deflection_mm, diagonal * PICTURE_CHORD_FRACTION)  # a picture 1600 px wide needs no finer mesh
+    if diagonal / chord > conversion.MAX_SIZE_PER_DEFLECTION:
+        return Picture(None, {"file": None, "reason": "size"}, ["No picture was drawn: the part is too large for its mesh_deflection"])
+
+    def size_budget(triangles_so_far: int) -> None:
+        if triangles_so_far > MAX_TRIANGLES:
+            raise too_many_triangles(triangles_so_far, chord, estimated=False)
+
+    try:
+        inv = brep.inventory(solid, deadline=deadline)
+        fm = brep.tessellate_faces(solid, chord, with_edges=True, deadline=deadline, after_face=size_budget)
+    except (ToolFailure, MemoryError) as exc:  # the part is complete without its picture
+        family = exc.family if isinstance(exc, ToolFailure) else "memory"
+        return Picture(None, {"file": None, "reason": family}, [f"No picture was drawn: {exc.message if isinstance(exc, ToolFailure) else 'out of memory'}"])
+    if len(fm.triangles) == 0 or not np.isfinite(fm.vertices).all():
+        return Picture(None, {"file": None, "reason": "no triangles"}, ["No picture was drawn: the part produced no triangles"])
+    groups = [NEUTRAL[0]] * len(inv.faces)
+    normals = vertex_normals(fm.vertices, fm.triangles, fm.vertex_ranges, fm.triangle_ranges)
+    return _preview(
+        job,
+        mode="none",
+        views=("iso", "front", "top", "right") if preview == "png" else ("iso",),
+        stem=stem,
+        source_name=source_name,
+        fm=fm,
+        normals=normals,
+        groups=groups,
+        palette=PALETTES["none"],
+        face_counts=Counter(groups),
+        show_edges=True,
+        findings=[],
+        deflection_mm=chord,
+        deadline=deadline,
+    )
+
+
+__all__ = ["COLOR_MODES", "PALETTES", "glb_bytes", "orientation_warning", "parse_preview", "part_picture", "pointer", "read_back", "srgb_to_linear", "view"]

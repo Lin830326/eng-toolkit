@@ -16,6 +16,7 @@ Expected numbers are construction dimensions: the bend radii 2 and 3 mm in 3 mm 
 import json
 import math
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -25,6 +26,7 @@ from eng_toolkit import brep
 from eng_toolkit import preview as P
 from eng_toolkit.contract import ToolResult
 from eng_toolkit.domains.geometry import dfm
+from eng_toolkit.domains.geometry import part as partspec
 from eng_toolkit.domains.geometry import view as viewer
 from eng_toolkit.domains.geometry.tools import check_dfm, make_part, view
 
@@ -66,7 +68,11 @@ def rules(result: ToolResult, rule: str) -> list[dict]:
 
 
 def build(spec: dict, name: str) -> str:
-    r = tool(make_part, spec=json.dumps(spec), name=name)
+    """Builds the spec as written.  Since round 4 geometry_make_part moves the arcs of one outline whose centres were meant to
+    coincide onto one centre (tests/test_geometry_r4.py); these tests are about the DFM check of a bend whose arcs are NOT
+    concentric, as a STEP file from another CAD system has it, so the snap is switched off here."""
+    with patch.object(partspec, "snap_concentric_arcs", lambda path: (path, [])):
+        r = tool(make_part, spec=json.dumps(spec), name=name, preview="none")
     assert r.ok, r.error
     return next(a.path for a in r.artifacts if a.path.endswith(".step"))
 

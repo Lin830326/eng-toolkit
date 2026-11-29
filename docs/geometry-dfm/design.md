@@ -195,6 +195,42 @@ Each was reproduced with the scenario's own input before the change; `tests/test
 
 Expected on the KiCad heatsink with `{"min_wall": "1 mm", "tool_radius": "1.5 mm"}`, `tool_axis +z`: 22 `cnc.internal_corner_radius` (all R0.25 root fillets), 3 `cnc.hole_depth_ratio` (10.9375), 3 `cnc.min_wall` (0.94), nothing else. Timing: the 500-fin comb (2006 faces) took the same wall-clock time before and after on the same machine in one session (24.2 s and 24.3 s `cnc_milling`, both under load from other processes): the fin flanks are in exact plane pairs and cast no normal rays; the remaining faces cast 2032.
 
+## Round 4: the corner verdict depends on the spindle axis (judge items H7-1, H7-2, H7-3)
+
+A catalogue heatsink that is an extruded profile gave 30 `cnc.internal_corner_radius` errors with `tool_axis +z` and none with `+x` or `+y`, and the
+reply never said that the answer depends on the axis. 24 of the 30 were 45 degree turns (air 135 degrees) in which a 1 mm tool leaves 0.082 mm.
+Reproduced in-process before the change; `tests/test_geometry_r4.py` holds the regression tests, on constructed parts (a pocket and a slot, whose
+counts follow from the construction) and on the catalogue part when KiCad is installed.
+
+* **Per-axis comparison.** Only the corner rule depends on the spindle axis (the walls, holes and `cnc.tool_access` do not). The edges, the
+  concave cylinders and the one gap ray per planar face are computed once; the corner rule is then one pass over the edges for each of the
+  three axis lines (`+x` and `-x` give the same corners). `data.axis_summary` has one row per line: `axis` (`z`, `x`, `y`), `tool_axes`,
+  `internal_corner_errors`, `internal_corner_info`, `sharp_corners`, `fillets_checked`, `errors_total` (corner errors plus the errors of the
+  axis-independent rules), `narrowest_slot_mm` and `narrowest_slot` (in `output_unit`), `chosen`. `data.min_error_axis` names the line with
+  the fewest `errors_total` (ties: z, then x, then y). It is in every cnc_milling result, whatever `tool_axis` was.
+* **`tool_axis` `all`** (or `auto`) lists the findings of the line with the fewest errors, `data.tool_axis` is that axis (`+z`, `+x`, `+y`) and
+  `data.tool_axis_requested` is `all`. It does not say the part can be made from that axis: the shop's setup decides. `geometry_view` takes
+  `all` too and colours that axis.
+* **The warning.** When the lines do not all have the same `errors_total`, `warnings` has "verdict depends on the setup axis: counts per axis: z 6, x 0,
+  y 0 (errors). This run used +z; the axis line with the fewest errors is x...", and `summary.headline` ends with "verdict depends on the setup axis
+  (errors per axis line: ...)". When the lines agree there is no warning. Measured on the catalogue part (about 9 to 13 s per call here, the
+  walls and the gap rays dominate): `all` took no longer than `+z` within the noise of two runs; the three corner passes alone take milliseconds.
+* **`min_uncut_depth`** (limit, length, default `0.1 mm`, a heuristic). A concave line corner or fillet in which the tool leaves less material than
+  this is `info`, not `error`; `exact` stays true because the depth is exact geometry, the limit is a rule of thumb. The depth of a sharp corner
+  of air angle w is `r (1 / sin(w / 2) - 1)`; of a fillet R turning the faces by t it is `(r - R) (1 / cos(t / 2) - 1)` (0 when r is not larger than
+  R; null when the faces leave under 10 degrees of air). Both are in `details.uncut_depth_mm`. With the default, the 24 kinks are `info`
+  (0.082 mm) and the 6 corners of 90, 118 and 127 degree turns stay `error` (0.414, 0.947 and 1.257 mm).
+* **`max_fitting_radius_mm`** (in `details` of every internal-corner finding). `radius_for_min_uncut_mm` is the largest tool radius that leaves at
+  most `min_uncut_depth` there (`min_uncut_depth / (1 / sin(w / 2) - 1)`; for a fillet R plus the same with its turn);
+  `slot_limit_radius_mm` is half the smaller gap in front of the two faces of a line corner (one ray along each face normal, heuristic; null
+  when open), a radius no end mill or fillet above which fits; `max_fitting_radius_mm` is the smaller of the two (a fillet has no slot limit). A
+  small number says "no practical tool cuts this square": the remedy is a corner radius in the design.
+* **`data.recommended_tool_radius`.** `value` = `min(tool_radius, half the narrowest slot)`; `limited_by` is `tool_radius` or `narrowest_slot`;
+  `tool_fits_narrowest_slot` says whether the tool given fits; `corner_radius_range` is the radius to draw in a corner: at least `value`, at most
+  half the narrowest slot (`max` null when no gap was measured). If the range has `min` equal to `max`, only that radius works: a 1.2 mm fillet in
+  a 2 mm slot is wrong, 1.0 mm is the largest. The narrowest slot is the smallest gap measured in front of a wall parallel to the axis, one ray per
+  planar face, so it is heuristic and global; a corner elsewhere may take a larger radius (see its own `slot_limit_radius_mm`).
+
 ## What is not done
 
 The tool lists these in `data.not_performed` for the process.
