@@ -413,7 +413,7 @@ below 30 %, a further warning says the margin depends on the stroke assumption. 
 no stroke assumption and gets none of these entries.
 
 Standstill load. A cycle with a dwell must say what the drive holds while stopped, because a zero-load dwell is the
-usual cause of a false pass for an axis without a brake (UAT H6: a 6-station indexing table, 200 N clamp force at
+usual cause of a false pass for an axis without a brake (UAT: a six-station rotary positioning axis, 200 N clamp force at
 0.22 m, 20:1 and 92 %, 50 index moves per minute: without `dwell_load` the RMS torque is 1.947 N*m, a pass with
 19 % margin on a 2.39 N*m rating; with `dwell_load="44 N*m"` it is 2.79 N*m, a fail; the independent value with no
 efficiency in the hold is 2.68 N*m). When the generated cycle has a dwell and `dwell_load` is not given, or an

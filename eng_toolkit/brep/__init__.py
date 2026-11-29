@@ -69,7 +69,7 @@ from eng_toolkit.brep._model import (
     transform,
     validity,
 )
-from eng_toolkit.brep._path import MAX_PATH_SEGMENTS, Path2, PathProblem, PathSegment, check_path
+from eng_toolkit.brep._path import MAX_PATH_SEGMENTS, Path2, PathProblem, PathSegment, check_path, radius_arc_via
 from eng_toolkit.brep._occ import load as require_engine
 from eng_toolkit.brep._project import VIEW_FRAMES, Arc2, Ellipse2, Line2, Poly2, Prim2, Projection, ViewFrame, ViewName, project
 from eng_toolkit.brep._query import (
@@ -172,6 +172,7 @@ __all__ = [
     "fillet",
     "import_solid",
     "inventory",
+    "radius_arc_via",
     "join_tools",
     "lookup",
     "make_box",

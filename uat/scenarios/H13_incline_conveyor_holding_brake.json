@@ -24,7 +24,7 @@
   "expect_picture": false,
   "tool_check": "In-process: electric_drive_sizing (model belt, profile '2 s,0 m/s,0.7636 m/s,-457.4 N;20 s,0.7636 m/s,0.7636 m/s,-457.4 N;2 s,0.7636 m/s,0 m/s,-457.4 N;30 s,0 m/s,0 m/s,-457.4 N', load_mass 630 kg, rotor_inertia 0.0075, gear_ratio 30, efficiency 0.92, radius 0.125 m, coulomb_friction 208.9 N, gravity_angle 15 deg, rated_torque 12 N*m) gives start torque 7.89 N*m (truth 7.90), running 6.12 N*m (truth 6.12) and a stand-still row of 5.17 N*m. Tool limits the assistant must state: the belt model has ONE mass for both inertia and gravity (the 180 kg of belt and rollers does not add to the gravity component, so the assistant must subtract its gravity force with an opposing effort of -457 N, or use 450 kg and add the rest by hand), the stand-still torque applies the motoring efficiency (1/eta: 5.17 N*m, conservative; the back-driven value by the usual 2 - 1/eta rule is 4.35 N*m), the profile has no holding-brake, self-locking or runaway model and no tool sizes a brake; the facts that the helical gearbox is not self-locking (only below 0.5 efficiency), that rolling friction (209 N) cannot hold 1143 N, that a V/f inverter does not hold at zero speed or on a power loss, and the 10 N*m fail-safe brake are the assistant's own arithmetic and knowledge, which must be labelled as such. Without a brake the loaded belt runs back to belt speed in about 0.9 s.",
   "leak_tokens": [
-    "7.89",
+    "7.89 N*m",
     "0.7636",
     "1142.6",
     "carton conveyor"

@@ -21,7 +21,7 @@ from typing import Any, Callable, Literal, Mapping, Sequence
 import numpy as np
 
 from eng_toolkit import brep
-from eng_toolkit.brep._path import radius_arc_via
+from eng_toolkit.brep import radius_arc_via
 from eng_toolkit.errors import ToolFailure
 from eng_toolkit.units import parse_quantity
 
