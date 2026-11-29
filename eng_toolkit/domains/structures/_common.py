@@ -94,6 +94,7 @@ GRAMMAR: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
         "supports": ("node,axes with the letters x, y, z once each", ("a,xy", "b,y")),
         "loads": ("node,Fx,Fy[,Fz] (as many forces as dimension)", ("b,10 kN,0 N",)),
         "thermal": ("member,dT,alpha", ("e,100 K,0.00001 1/K",)),
+        "member_pressure": ("member,value,normal|vertical|horizontal,+|- (value is force per member length; + is the member direction turned 90 degrees counterclockwise, +y or +x)", ("e,3.2 kN/m,normal,-", "e,1 kN/m,vertical,-")),
     },
 }
 

@@ -6,17 +6,18 @@ from typing import Annotated
 import numpy as np
 from pydantic import Field
 
-from eng_toolkit.domains.structures._common import Result, System, count, fields, identifier, invalid, number, q, records, run
-from eng_toolkit.domains.structures._model import parse_nodes, reference, solve_static
+from eng_toolkit.domains.structures._common import Result, System, choice, count, fields, identifier, invalid, number, q, records, run
+from eng_toolkit.domains.structures._model import parse_nodes, reference, sloped_load_warning, solve_static
 from eng_toolkit.domains.structures._server import server
 
 
-@server.tool(description="2D/3D pin-jointed truss direct stiffness, thermal initial strain, nodal displacement/reactions, axial tension/compression, stress and elongation. Reports equilibrium residual and refuses mechanisms. Optional member I gives pinned Euler load. data.applied_total_fx/fy and loaded_nodes show the joint loads summed: compare with your hand total. Linear small displacement, axial bars only; <=200 nodes/400 members.")
+@server.tool(description="2D/3D pin-jointed truss direct stiffness, thermal initial strain, nodal displacement/reactions, axial tension/compression, stress and elongation. Reports equilibrium residual and refuses mechanisms. Optional member I gives pinned Euler load. data.applied_total_fx/fy and loaded_nodes show the joint loads summed: compare with your hand total. Wind/snow on a slope acts normal to it (Fx and Fy): member_pressure does this; a warning flags loads with no horizontal part on sloping members. Linear small displacement, axial bars only; <=200 nodes/400 members.")
 def truss(
     nodes: Annotated[str, Field(description="Required nodes 'id,x,y[,z]' with lengths, e.g. 'a,0 m,0 m;b,2 m,0 m'; <=200, semicolon/newline separators.")] = "",
     members: Annotated[str, Field(description="Required bars 'id,node_i,node_j,E,A[,I]', e.g. 'e,a,b,200 GPa,100 mm^2'; I enables Euler compression checks; <=400.")] = "",
     supports: Annotated[str, Field(description="Restrained global directions 'node,axes', e.g. 'a,xy;b,y'; unique x/y/z letters, <=200; '' omits but model must be stable.")] = "",
     loads: Annotated[str, Field(description="Joint forces 'node,Fx,Fy[,Fz]', e.g. 'b,10 kN,0 N'; '' omits loads; <=400 records, repeated loads add.")] = "",
+    member_pressure: Annotated[str, Field(description="2D line loads 'member,value,normal|vertical|horizontal,+|-', e.g. 'e,3.2 kN/m,normal,-'; per member length, split to end nodes; '' omits.")] = "",
     dimension: Annotated[int, Field(description="Spatial dimension, 2 or 3; node/load rows must have that many components.")] = 2,
     thermal: Annotated[str, Field(description="Member temperature/expansion overrides 'member,dT,alpha', e.g. 'e,100 K,0.00001 1/K'; '' omits overrides.")] = "",
     temperature_change: Annotated[str, Field(description="Default member temperature difference, e.g. '50 K'; requires thermal_expansion; '' omits; absolute offset units refused.")] = "",
@@ -87,6 +88,24 @@ def truss(
             fields(row,(dim+1,),path)
             i = reference(row[0],ids,path+"/0")
             external[dim*i:dim*i+dim] += [q(v,path+f"/{k+1}","force",signed=True) for k,v in enumerate(row[1:])]
+        pressures = []
+        for j,row in enumerate(records(member_pressure,"member_pressure",400)):
+            path = f"member_pressure/{j}"
+            fields(row,(4,),path)
+            if dim != 2:
+                invalid("member_pressure","member_pressure is defined for dimension 2 only")
+            k = reference(row[0],names,path+"/0")
+            value = q(row[1],path+"/1","line_load")
+            direction = choice(row[2],path+"/2",("normal","vertical","horizontal"))
+            sign = choice(row[3],path+"/3",("+","-"))
+            first,last,length,unit = parsed[k][1],parsed[k][2],parsed[k][6],parsed[k][7]
+            vector = {"normal":np.array([-unit[1],unit[0]]),"vertical":np.array([0.,1.]),"horizontal":np.array([1.,0.])}[direction]*(1. if sign == "+" else -1.)
+            resultant = value*length*vector
+            if float(np.linalg.norm(resultant)) > 1e12:
+                invalid(path+"/1","the resultant of this line load exceeds 1e12 N","input.out_of_range")
+            for node in (first,last):
+                external[2*node:2*node+2] += resultant/2
+            pressures.append((names[k],direction,sign,vector,resultant))
         force += external
         element_data = []
         for member,strain in zip(parsed,strains):
@@ -128,6 +147,13 @@ def truss(
         for axis,total,reaction_total in zip("xyz"[:dim],totals,reaction_totals):
             r.data["applied_total_f"+axis] = r.quantity(float(total),"force")
             r.data["reaction_total_f"+axis] = r.quantity(float(reaction_total),"force")
+        if pressures:
+            r.data["member_pressure_loads"] = [{"member":name,"direction":direction,"sign":sign,"unit_vector":[float(x) for x in vector],"resultant":{"x":r.quantity(float(res[0]),"force"),"y":r.quantity(float(res[1]),"force")}} for name,direction,sign,vector,res in pressures]
+        loaded = [i for i,row in enumerate(external.reshape(-1,dim)) if np.any(row != 0)]
+        if dim == 2 and loaded:
+            note = sloped_load_warning(ids,coords,[(m[1],m[2]) for m in parsed],names,loaded,[],not np.any(external[0::2]),not np.any(external[1::2]),"or the member_pressure record")
+            if note:
+                r.warnings.append(note)
         r.data["loaded_nodes"] = [name for name,row in zip(ids,external.reshape(-1,dim)) if np.any(row != 0)]
         r.data["load_check"] = "applied_total_fx/fy/fz are the sums of the joint loads you gave (every joint, supports included); compare them with your hand total: a joint left out of 'loads' shows here and in loaded_nodes. Reactions always balance what was applied, so they cannot show a missing load."
         r.data["equilibrium_residual"] = {axis:r.quantity(float(sum(applied[:,i])),"force") for i,axis in enumerate("xyz"[:dim])}

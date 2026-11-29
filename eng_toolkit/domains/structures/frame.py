@@ -5,7 +5,7 @@ from typing import Annotated
 from pydantic import Field
 
 from eng_toolkit.domains.structures._common import FrameMembers, FrameSupports, MemberLoads, NodalLoads, Nodes2, Result, System, count, csv_text, run
-from eng_toolkit.domains.structures._model import assemble_static, equilibrium, extrema_stations, parse_frame, recover, response, solve_static
+from eng_toolkit.domains.structures._model import assemble_static, equilibrium, extrema_stations, geometry, parse_frame, recover, response, sloped_load_warning, solve_static
 from eng_toolkit.domains.structures._server import server
 
 
@@ -123,6 +123,22 @@ def frame(
             r.warnings.append(f"The largest deflection inside member {max_d[1]} exceeds the largest nodal displacement: use max_member_deflection (location in data.max_member_deflection_location), not maximum_nodal_displacement, for a deflection limit.")
         if max(np.max(np.abs(u[2::3])),max(np.linalg.norm(u[e.dofs[3:5]]-u[e.dofs[:2]])/e.length for e in elements)) > .05:
             r.warnings.append("Rotation or relative displacement/length exceeds 0.05; small-displacement analysis needs review.")
+        bars = [(m.i,m.j) for m in model.members]
+        sums_x,sums_y,loaded_bars = list(model.nodal[0::3]),list(model.nodal[1::3]),[]
+        for index,(member,bar_loads) in enumerate(zip(model.members,model.loads)):
+            length,transform = geometry(model.xy,member)
+            for load in bar_loads:
+                resultant = load.q0 if load.kind == "point" else (load.q0+load.q1)/2*length
+                sums_x.append(transform[0,0]*resultant[0]+transform[1,0]*resultant[1])
+                sums_y.append(transform[0,1]*resultant[0]+transform[1,1]*resultant[1])
+                loaded_bars.append(index)
+        scale = max(np.max(np.abs(sums_x),initial=0.),np.max(np.abs(sums_y),initial=0.))
+        loaded_nodes = [i for i,row in enumerate(model.nodal.reshape(-1,3)) if np.any(row[:2] != 0)]
+        note = sloped_load_warning(model.ids,model.xy,bars,[m.id for m in model.members],loaded_nodes,sorted(set(loaded_bars)),
+                                   bool(np.max(np.abs(sums_x),initial=0.) <= 1e-9*scale),bool(np.max(np.abs(sums_y),initial=0.) <= 1e-9*scale),
+                                   "or a 'uniform,local' member load with qy normal to the member")
+        if note:
+            r.warnings.append(note)
         r.warnings.append("Station CSVs use SI units. Point-load jumps include left/right limits; M/V extrema include analytical stationary points.")
         return r.done("maximum_abs_moment")
     return run("frame",inputs,compute)

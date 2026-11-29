@@ -107,10 +107,19 @@ Choose exactly one shape description:
 | `hollow_rectangle` | `width`, `height`, uniform `thickness` |
 | `i`, `h` | `width`, `height`, `web_thickness`, `flange_thickness` |
 | `t`, `channel` | Same four dimensions; T flange is at the top, channel web at the left |
+| `angle` | `width` (horizontal leg), `height` (vertical leg), uniform `thickness`; optional `root_radius` (inner corner, catalogue r1) and `toe_radius` (inner face of each leg end, catalogue r2) |
 | `polygon` | `polygon`; optional `holes` |
 
 Standard polygonal shapes have their bottom at y=0 and x centred on the outer width.
-Circles are centred at (0,0). For example:
+Circles are centred at (0,0). The `angle` (L) shape is the exception: its heel corner is at (0,0), the legs run along +x and +y,
+and `centroid_x/y` are measured from the heel. Its fillets are polygons of 32 chords per quarter circle (the area error of
+the chords is below 0.01 % of the section), the root fillet adds `(1 - pi/4) r1^2` and each toe radius removes `(1 - pi/4) r2^2`
+(checked in `tests/test_structures_r4_section_angle.py`). `toe_radius` cannot exceed `thickness`, and `root_radius + toe_radius` must
+fit in the outstand (leg length minus thickness). The principal values `principal_I1`, `principal_I2` and `principal_angle` are the
+ones to use for a single angle as a strut: buckling is about the weak principal axis (`I2`), not about `Ix`. Torsion is the thin-wall
+`(b + h - t) t^3 / 3` (fillet increase neglected; omitted when `t` over the shorter leg exceeds 0.25). There is no catalogue (IPE, HEA,
+HEB, standard angle sizes): a section built from dimensions is the idealised outline, and a rolled I with no root radius is a few percent
+too flexible; take A, I and W from the catalogue when it decides the answer. For example:
 
 ```text
 shape = polygon
@@ -208,6 +217,7 @@ nodes = a,0 m,0 m;b,2 m,0 m
 members = e,a,b,200 GPa,100 mm^2        # optional sixth field I
 supports = a,xy;b,y                    # restrained global directions
 loads = b,10 kN,0 N                    # 3D adds Fz; nodes add z
+member_pressure = e,3 kN/m,normal,-     # 2D only: line load on a member, see below
 thermal = e,100 K,0.00001 1/K           # member,dT,alpha
 ```
 
@@ -238,10 +248,34 @@ small-displacement warning.
 
 ### Loads on a sloped member: pressure normal to the surface
 
-`structures_truss` takes joint loads only; a pressure `p` (wind, snow normal to the roof) on a sloped chord is resolved by hand into
-joint forces. There is no `member_pressure` record: a pressure needs a tributary width and a sign convention for the normal, which
-the frame `member_loads` already give for beams (`uniform,local`) and which a pin-jointed chord cannot carry between joints
-without bending, so the half-and-half joint split is the model. Recipe:
+A pressure `p` (wind, snow normal to the roof) acts normal to the sloping surface: it has a horizontal and a vertical component.
+Putting it in as vertical forces drops the horizontal part, which cancels in the global sum but not in the member forces (round 3, H3:
+all loads vertical gave a 6.5 % lower force in the governing diagonal and turned a fail, factor 1.875 against 2, into a pass, 2.007).
+Two ways to give it:
+
+**1. `member_pressure` (2D).** Records `member,value,direction,sign` separated by `;`:
+
+```text
+member_pressure = ab,3 kN/m,normal,-        # a line load of 3 kN/m on member ab, normal to it, pushing down onto the roof
+```
+
+* `value` is force **per length of the member** (pressure times the spacing between trusses: `p w`). The resultant is `value * L`,
+  split half and half to the two end joints (the tributary length). A bar between two joints carries no load in between: the
+  pin-jointed model is the half-and-half split.
+* `direction` is `normal` (perpendicular to the member), `vertical` (global y) or `horizontal` (global x).
+* `sign` is `+` or `-`. For `normal`, `+` is the member direction (node_i to node_j) turned 90 degrees counterclockwise: for a member
+  drawn from left to right that is **up and away** from a roof, so a pressure pressing down on the roof is `-`. For `vertical` and
+  `horizontal`, `+` is +y and +x.
+* The load is added to the joint loads before solving: `data.applied_total_fx/fy`, `loaded_nodes` and the equilibrium check include it;
+  `data.member_pressure_loads` lists each record's unit vector and resultant. Records for the same member add. Not available in 3D.
+* Only the members that carry the surface (the top chord) get a record. The eave joints get their half panel from the first and last
+  chord only; load beyond the chord ends (an overhang) by hand.
+
+Hand check used by `tests/test_structures_r4_sloped_loads.py`: apex truss A (0,0), B (4 m, 2 m), C (8 m, 0), tie AC, pin at A, roller (y) at C,
+`member_pressure = ab,3 kN/m,normal,-`. The resultant on AB (length sqrt(20) m) is `p (dy, -dx) = 3 (2, -4) = (6, -12) kN` at (2 m, 1 m), so
+`Ry_C = 30/8 = 3.75 kN`, `Ry_A = 8.25 kN`, `Rx_A = -6 kN`, bar BC `-3.75 sqrt(20)/2 = -8.385 kN` (compression), tie AC `+7.5 kN`.
+
+**2. By hand**, for any other layout:
 
 1. For each loaded chord from joint i to j: `dx = xj - xi`, `dy = yj - yi`, `L = hypot(dx, dy)`. The resultant is `R = p * w * L`, with `w` the tributary width (truss spacing) and `p` positive pointing away from the surface.
 2. The outward normal of a chord that runs left to right (dx > 0) over a roof is `n = (-dy, dx) / L`. Then `R n = p w (-dy, dx)`: half goes to each end joint, `Fx = p w (-dy) / 2` and `Fy = p w dx / 2`.
@@ -255,6 +289,15 @@ chord ab: dx = 2 m, dy = 1 m   half = ( -1.5 kN, 3.0 kN) at a and at b
 chord bc: dx = 2 m, dy = -1 m  half = (  1.5 kN, 3.0 kN) at b and at c
 loads = a,-1.5 kN,3 kN;b,0 N,6 kN;c,1.5 kN,3 kN        applied_total = (0 kN, 12 kN)
 ```
+
+**The no-horizontal-load warning.** If every applied load has a zero horizontal component (or every one a zero vertical
+component) and a loaded joint has two or more sloping members and no member parallel to that axis (a roof chord joint, an apex),
+`structures_truss` adds a warning that starts "No horizontal load: ..." and says that a pressure on a sloping surface has both
+components. Gravity on a sloping chord is vertical, so the warning can be a false alarm: it asks to confirm the load direction, it is
+not an error. A load the person describes as vertical for a wind or snow pressure on a sloped surface must not be followed silently:
+show the normal-to-surface case (the horizontal reaction in particular) next to the vertical one and ask which is meant.
+`structures_frame` gives the same warning for nodal loads and global member loads with no horizontal part on sloping members; a
+`uniform,local` member load with `qy` normal to the member already is a normal pressure and does not trigger it.
 
 `structures_truss` returns `data.applied_total_fx/fy[/fz]` (the sum of the joint loads given, supports included, thermal initial strains
 not included), `data.reaction_total_fx/fy[/fz]`, `data.loaded_nodes` (joint ids with a nonzero load) and a `data.load_check` sentence.
@@ -291,6 +334,9 @@ Spring record, with units (round 1 S4: a finite-stiffness brace; the example is 
 stiffnesses are nonnegative, in N/m, N/m and N m/rad. All optional prescribed/rest
 values must be supplied for the selected support. One support record per node is
 accepted; mixed fixed/spring components at a single node are not represented.
+`structures_frame` warns "No horizontal load" when no nodal load or global member load has a horizontal (or none a vertical) component although a loaded
+joint meets two or more sloping members, or a loaded member slopes: a vertical simplification of a pressure on a sloping surface (the
+same rule as the truss, see its section; `uniform,local` loads with `qy` are normal pressures and never trigger it).
 `structures_frame` returns `max_member_deflection`, the largest magnitude of the local
 transverse displacement along any member (end displacements included, not relative to the
 chord), found on the exact displacement curve (dense sampling plus golden-section

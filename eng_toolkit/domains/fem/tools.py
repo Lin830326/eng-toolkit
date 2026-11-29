@@ -327,6 +327,72 @@ def _version(tool) -> str | None:
 
 # --------------------------------------------------------------------------- fem_static
 
+PROBE_NOTE = (
+    "A probe is the nodal result interpolated linearly between the four corner nodes of the tetrahedron that holds the point (stresses are interpolated "
+    "as components, von Mises is computed from them), in millimetres and MPa; 'nearest node' means no corner tetrahedron holds it. Nodal stresses are "
+    "extrapolated from integration points and averaged between elements, so a probe is as converged as its neighbourhood: rerun with half the element size "
+    "and compare the same point (a change above a few percent means the stress there is not converged; at a sharp corner or a support it never converges). "
+    "von_mises_spread_mpa is the range of the four corner values: a wide range is a steep gradient across one element (a point on a free face sees the deep corner too), not an error bar."
+)
+MAX_PROBES = 20
+
+
+def _parse_probes(text: str) -> list[sel.PointSelector]:
+    if not isinstance(text, str):
+        raise _invalid("'probe' must be text", param="probe")
+    if not text.strip():
+        return []
+    return [sel.parse_point(clause, "probe", clause) for clause in sel._clauses(text, "probe")]
+
+
+def _probe_point(mesh_: meshing.TetMesh, u: np.ndarray, stress: np.ndarray, point: sel.PointSelector, size_mm: float) -> dict[str, Any]:
+    """Displacement and stress at a point: linear in the corner tetrahedron that holds it, else the nearest node."""
+    target = np.array(point.xyz_mm)
+    gap = np.linalg.norm(mesh_.nodes - target, axis=1)
+    nearest = int(np.argmin(gap))
+    corners = mesh_.tets[:, :4]
+    coords = mesh_.nodes[corners]  # (m, 4, 3)
+    slack = 1e-9 * max(mesh_.diagonal_mm, 1.0)
+    near = np.nonzero(np.all((coords.min(axis=1) - slack <= target) & (coords.max(axis=1) + slack >= target), axis=1))[0]
+    weights, element = None, -1
+    for k in near:
+        edges = (coords[k, 1:] - coords[k, 0]).T
+        if abs(np.linalg.det(edges)) < 1e-30:
+            continue
+        w = np.linalg.solve(edges, target - coords[k, 0])
+        lam = np.array([1.0 - w.sum(), *w])
+        if lam.min() >= -1e-9:
+            weights, element = lam, int(k)
+            break
+    if weights is None:
+        if gap[nearest] > size_mm:
+            raise ToolFailure(
+                "fem.point_not_on_model",
+                f"the probe {point.text!r} is {gap[nearest]:.4g} mm from the nearest mesh node, more than the element size ({size_mm:.4g} mm); it is not on the model",
+                {"param": "/probe", "selector": point.text, "distance_mm": float(gap[nearest]), "element_size_mm": size_mm},
+            )
+        nodes_used, lam, method = np.array([nearest]), np.array([1.0]), "nearest node"
+    else:
+        nodes_used, lam, method = corners[element], weights, "tetrahedron"
+    s = lam @ stress[nodes_used]
+    d = lam @ u[nodes_used]
+    corner_vm = solver.von_mises(stress[nodes_used])
+    return {
+        "text": point.text,
+        "point_mm": [float(v) for v in target],
+        "method": method,
+        "element": element + 1 if element >= 0 else None,
+        "nearest_node": nearest + 1,
+        "nearest_node_mm": [float(v) for v in mesh_.nodes[nearest]],
+        "nearest_distance_mm": float(gap[nearest]),
+        "von_mises_mpa": float(solver.von_mises(s.reshape(1, 6))[0]),
+        "von_mises_spread_mpa": [float(corner_vm.min()), float(corner_vm.max())],
+        "stress_mpa": {name: float(value) for name, value in zip(("sxx", "syy", "szz", "sxy", "syz", "szx"), s)},
+        "displacement_mm": [float(v) for v in d],
+        "displacement_magnitude_mm": float(np.linalg.norm(d)),
+    }
+
+
 STATIC_CONVENTIONS: dict[str, str] = {
     **MESH_CONVENTIONS,
     "frame": "global coordinates of the file, millimetres; displacement components ux, uy, uz follow x, y, z",
@@ -372,6 +438,8 @@ def _csv(mesh_: meshing.TetMesh, u: np.ndarray, s: np.ndarray, vm: np.ndarray) -
         "pushes into the material). A selector that matches no face, a support face that is also loaded, and a model whose supports leave a rigid-body "
         "motion free are errors that say so. Fixing a whole face over-constrains the Poisson contraction there (the stress near it is higher than the "
         "textbook value); to avoid that, constrain only ux on the face and add point supports on the remaining motions. "
+        "'probe' lists points, 'point(x, y, z); ...': the von Mises stress and displacement there, interpolated in the element that holds the point "
+        "(or the nearest node, with its distance), to read a stress at one place and compare two element sizes. "
         f"The work is capped (max {meshing.MAX_ELEMENTS} elements, estimated before meshing). Linear only: no plasticity, contact, large "
         "displacement, dynamics or temperature. "
         f"Needs the optional cad engine ({install_hint('cadquery-ocp-novtk')}) and Gmsh and CalculiX installed by you (ENG_TOOLKIT_GMSH, ENG_TOOLKIT_CCX; run toolkit_doctor)."
@@ -392,6 +460,7 @@ def static(
     ],
     output_length_unit: Annotated[str, Field(description="Length unit of displacements, e.g. 'mm' (default), 'um', 'inch'")] = "mm",
     output_stress_unit: Annotated[str, Field(description="Unit of stresses, e.g. 'MPa' (default), 'psi', 'bar'")] = "MPa",
+    probe: Annotated[str, Field(description="Optional ';'-separated points 'point(50 mm, 5 mm, 10 mm)': stress and displacement there; run two element sizes and compare. <=20")] = "",
 ) -> ToolResult:
     inputs = {
         "model_path": model_path,
@@ -402,6 +471,7 @@ def static(
         "loads": loads,
         "output_length_unit": output_length_unit,
         "output_stress_unit": output_stress_unit,
+        "probe": probe,
     }
 
     @_parameter_errors
@@ -427,6 +497,7 @@ def static(
         size_mm = _element_size_mm(element_size)
         support_list = sel.parse_supports(supports)
         load_list = sel.parse_loads(loads)
+        probe_list = _parse_probes(probe)
         _require_programs(GMSH, CCX)
 
         meshed = _mesh_model(job, model_path, size_mm)
@@ -618,6 +689,15 @@ def static(
                 "a fully fixed face prevents the cross-section from contracting (Poisson effect) at the support: stress and deflection near it differ from beam theory"
             )
 
+        # ----- probes
+        probes = [_probe_point(tetra, u, stress, point, size_mm) for point in probe_list]
+        for item in probes:
+            if item["method"] == "nearest node":
+                warnings.append(
+                    f"probe {item['text']!r} is not inside any corner tetrahedron (curved boundary or a point outside the part); the values are those of the nearest node, "
+                    f"{item['nearest_distance_mm']:.4g} mm away"
+                )
+
         # ----- artifacts
         artifacts = [
             _keep(job, _program_dir(job, "calculix") / f"{solver.JOB}.inp", "model.inp", "inp"),
@@ -643,6 +723,9 @@ def static(
             "element_count": _count(len(tetra.tets)),
             "node_count": _count(n_nodes),
         }
+        for k, item in enumerate(probes, 1):
+            values[f"probe_{k}_von_mises"] = _q(_output_value(item["von_mises_mpa"], per_mpa, "output_stress_unit"), stress_unit)
+            values[f"probe_{k}_displacement"] = _q(_output_value(item["displacement_magnitude_mm"], per_mm, "output_length_unit"), length_unit)
         q = meshed.quality
         unit_text = f"{length_unit:~P}"
         data = {
@@ -670,6 +753,7 @@ def static(
             },
             "supports": support_report,
             "loads": load_report,
+            **({"probes": probes, "probe_note": PROBE_NOTE} if probes else {}),
             "material": {"youngs_modulus_mpa": young_mpa, "poisson_ratio": nu, "model": "linear elastic, isotropic, small displacements"},
             "mesh": {
                 "element_type": "C3D10 (10-node tetrahedron)",

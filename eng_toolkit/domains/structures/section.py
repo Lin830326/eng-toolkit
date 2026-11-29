@@ -106,6 +106,19 @@ def rectangle_ring(x0, y0, width, height):
     return np.array([[x0,y0],[x0+width,y0],[x0+width,y0+height],[x0,y0+height]])
 
 
+def angle_ring(width, height, thickness, root, toe, segments=32):
+    """Outline of an L section: heel at (0,0), legs along +x (length width) and +y (length height); root radius at the inner corner and
+    toe radius on the inner face of each leg end, as arcs of ``segments`` chords per quarter circle."""
+    def arc(cx, cy, r, start, sense=1):
+        return [[cx+r*math.cos(start+sense*math.pi/2*k/segments), cy+r*math.sin(start+sense*math.pi/2*k/segments)] for k in range(segments+1)]
+    points = [[0.,0.],[width,0.]]
+    points += arc(width-toe,thickness-toe,toe,0.) if toe else [[width,thickness]]
+    points += arc(thickness+root,thickness+root,root,1.5*math.pi,-1) if root else [[thickness,thickness]]
+    points += arc(thickness-toe,height-toe,toe,0.) if toe else [[thickness,height]]
+    points += [[0.,height]]
+    return np.array(points)
+
+
 def polygon_properties(rings):
     origin = rings[0][0][0]
     first = sum((sign*integrals(p-origin) for p,sign in rings), np.zeros(6))
@@ -140,11 +153,13 @@ def first_moment(rings, centroid, height, axis=1):
 
 @server.tool(description="Plane-section area, centroid, Green-theorem centroidal/principal moments, radii and elastic moduli; standard-shape Saint-Venant/Bredt torsion, symmetric plastic moduli, Q and VQ/I. Polygon holes accepted with either winding, max 200 vertices/16 holes. Thin-wall torsion approximations are flagged; no warping analysis.")
 def section(
-    shape: Annotated[str, Field(description="rectangle, circle, hollow_circle, hollow_rectangle, i, h, t, channel, or polygon. Dimensions are full outer dimensions.")] = "rectangle",
-    width: Annotated[str, Field(description="Overall section/flange width, e.g. '150 mm'; required for rectangle/hollow_rectangle/i/h/t/channel; '' omits otherwise.")] = "",
-    height: Annotated[str, Field(description="Overall bottom-to-top height, e.g. '300 mm'; required for rectangle/hollow_rectangle/i/h/t/channel; '' omits otherwise.")] = "",
+    shape: Annotated[str, Field(description="rectangle, circle, hollow_circle, hollow_rectangle, i, h, t, channel, angle (L, heel at 0,0) or polygon. Full outer dimensions.")] = "rectangle",
+    width: Annotated[str, Field(description="Overall width (angle: horizontal leg length), e.g. '150 mm'; required for all but circles and polygon; '' omits otherwise.")] = "",
+    height: Annotated[str, Field(description="Overall height (angle: vertical leg length), e.g. '300 mm'; required for all but circles and polygon; '' omits otherwise.")] = "",
     diameter: Annotated[str, Field(description="Outer diameter, e.g. '100 mm'; required for circle/hollow_circle; '' omits for other shapes.")] = "",
-    thickness: Annotated[str, Field(description="Uniform wall thickness, e.g. '5 mm'; required for hollow_circle/hollow_rectangle; '' omits otherwise.")] = "",
+    thickness: Annotated[str, Field(description="Uniform wall or leg thickness, e.g. '5 mm'; required for hollow_circle/hollow_rectangle/angle; '' omits otherwise.")] = "",
+    root_radius: Annotated[str, Field(description="Angle only: fillet radius at the inner corner (catalogue r1), e.g. '7 mm'; '' or 0 mm = sharp corner.")] = "",
+    toe_radius: Annotated[str, Field(description="Angle only: radius on the inner face of each leg end (catalogue r2), e.g. '3.5 mm'; must not exceed the thickness; '' = sharp.")] = "",
     web_thickness: Annotated[str, Field(description="Vertical web thickness, e.g. '6 mm'; required for i/h/t/channel; '' omits otherwise.")] = "",
     flange_thickness: Annotated[str, Field(description="Horizontal flange thickness, e.g. '8 mm'; required for i/h/t/channel; '' omits otherwise.")] = "",
     polygon: Annotated[str, Field(description="Outer ring 'x,y' length pairs, e.g. '0 m,0 m;1 m,0 m;0 m,1 m'; required for polygon; '' omits for other shapes.")] = "",
@@ -156,7 +171,7 @@ def section(
     inputs = dict(locals())
 
     def compute(_):
-        kind = choice(shape,"shape",("rectangle","circle","hollow_circle","hollow_rectangle","i","h","t","channel","polygon"))
+        kind = choice(shape,"shape",("rectangle","circle","hollow_circle","hollow_rectangle","i","h","t","channel","angle","polygon"))
         r = Result(unit_system, {
             "Green": "A=sum(cross)/2; centroid=sum((p+q)*cross)/(6A); Ix=sum((y^2+yY+Y^2)*cross)/12, translated to centroid before integration",
             "principal": "I1,2=eigvalsh([[Ix,-Ixy],[-Ixy,Iy]]), scaled before solving; theta1=atan2(-2Ixy,Ix-Iy)/2; rx=sqrt(Ix/A)",
@@ -166,15 +181,17 @@ def section(
         }, "Uniform material; x horizontal and y upward. Standard rectangles/open shapes have bottom y=0, x centred on outer width; circles are centred at (0,0). Ix=integral(y-yc)^2 dA; Ixy=integral(x-xc)(y-yc)dA. Elastic fibres use centroidal axes.",
                    "Polygon geometry is exact in double precision; nonintersecting holes strictly inside outer boundary. General polygon Saint-Venant torsion and plastic moduli are not inferred. Thin-wall formulas need wall thickness <=10% of relevant span.")
         dims = {n:q(raw,n,"length",optional=True) for n,raw in (("width",width),("height",height),("diameter",diameter),("thickness",thickness),("web_thickness",web_thickness),("flange_thickness",flange_thickness))}
-        expected = {"rectangle":("width","height"),"circle":("diameter",),"hollow_circle":("diameter","thickness"),"hollow_rectangle":("width","height","thickness"),"i":("width","height","web_thickness","flange_thickness"),"h":("width","height","web_thickness","flange_thickness"),"t":("width","height","web_thickness","flange_thickness"),"channel":("width","height","web_thickness","flange_thickness"),"polygon":()}[kind]
+        dims.update({n:q(raw,n,"length",zero=True,optional=True) for n,raw in (("root_radius",root_radius),("toe_radius",toe_radius))})
+        expected = {"rectangle":("width","height"),"circle":("diameter",),"hollow_circle":("diameter","thickness"),"hollow_rectangle":("width","height","thickness"),"i":("width","height","web_thickness","flange_thickness"),"h":("width","height","web_thickness","flange_thickness"),"t":("width","height","web_thickness","flange_thickness"),"channel":("width","height","web_thickness","flange_thickness"),"angle":("width","height","thickness","root_radius","toe_radius"),"polygon":()}[kind]
         for name,val in dims.items():
-            if name in expected and val is None:
+            if name in expected and val is None and name not in ("root_radius","toe_radius"):
                 invalid(name,"required shape dimension is missing","input.missing")
             if name not in expected and val is not None:
                 invalid(name,"dimension does not apply to this shape")
         if kind != "polygon" and (polygon or holes):
             invalid("polygon","polygon text conflicts with standard shape dimensions")
         b,h,d,t,tw,tf = (dims[n] for n in ("width","height","diameter","thickness","web_thickness","flange_thickness"))
+        root,toe = dims["root_radius"] or 0.,dims["toe_radius"] or 0.
         circles = kind in ("circle","hollow_circle")
         rings = []
         torsion = None
@@ -194,6 +211,20 @@ def section(
         else:
             if kind == "polygon":
                 rings = parse_polygon(polygon,holes)
+            elif kind == "angle":
+                if t >= min(b,h):
+                    invalid("thickness","leg thickness must be below both leg lengths")
+                if toe > t:
+                    invalid("toe_radius","toe radius cannot exceed the leg thickness")
+                if root+toe > min(b,h)-t:
+                    invalid("root_radius","root radius plus toe radius must fit in the leg outstand (leg length minus thickness)")
+                rings = [(angle_ring(b,h,t,root,toe),1)]
+                torsion = (b+h-t)*t**3/3
+                r.data["torsion_method"] = "Thin open walls, (b+h-t)*t^3/3, root fillet increase neglected"
+                if t/min(b,h) > .25:
+                    torsion = None
+                    r.warnings.append("Torsion constant omitted: the thin-wall formula needs leg thickness/leg length <= 0.25.")
+                r.data["outline"] = "heel corner at (0,0), legs along +x (width) and +y (height); fillets are inscribed polygons of 32 chords per quarter circle"
             elif kind in ("rectangle","hollow_rectangle"):
                 rings = [(rectangle_ring(-b/2,0,b,h),1)]
                 if kind == "hollow_rectangle":
