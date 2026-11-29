@@ -14,15 +14,30 @@ from pathlib import Path
 from typing import Any
 
 from eng_toolkit.contract import QuantityOut
-from eng_toolkit.domains.pcb import boardread, program, schread, sexp
-from eng_toolkit.errors import ToolFailure
+from eng_toolkit.domains.pcb import boardread, picture, program, schread, sexp
+from eng_toolkit.errors import EngineUnavailable, ToolFailure
 from eng_toolkit.runner import Computed, JobHandle
 from eng_toolkit.units import parse_quantity
 
 MM = "millimeter"
 COUNT = "dimensionless"
 MAX_LISTED = 1000
-EXPORTS = ("gerbers", "drill", "pos", "pdf", "svg")
+EXPORTS = ("gerbers", "drill", "pos", "pdf", "svg", "png")
+# the layers of a board picture when ``layers`` is empty; only those the board has are drawn
+PNG_DEFAULT_LAYERS = ("F.Cu", "B.Cu", "F.SilkS", "Edge.Cuts")
+# the names the KiCad 8+ editor shows for layers whose names in the file are the older ones (the file's layer table has them as the 4th item)
+LAYER_ALIASES = {
+    "F.Silkscreen": "F.SilkS",
+    "B.Silkscreen": "B.SilkS",
+    "F.Adhesive": "F.Adhes",
+    "B.Adhesive": "B.Adhes",
+    "F.Courtyard": "F.CrtYd",
+    "B.Courtyard": "B.CrtYd",
+    "User.Drawings": "Dwgs.User",
+    "User.Comments": "Cmts.User",
+    "User.Eco1": "Eco1.User",
+    "User.Eco2": "Eco2.User",
+}
 LAYER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.]{0,23}\Z")
 MAX_LAYERS = 40
 PLOT_LAYER = re.compile(r"(F|B)\.(Cu|Mask|SilkS|Paste)\Z|In\d{1,2}\.Cu\Z|Edge\.Cuts\Z")
@@ -265,9 +280,12 @@ def _report_summary(violations: list[dict[str, Any]], max_violations: int, limit
         v["group"] = "library" if v["type"] in LIBRARY_TYPES else "design"
     by_type = _group(violations, limits)
     library = [r for r in by_type if r["group"] == "library"]
+    library_errors = sum(r["count"] for r in library if r["severity"] == "error")
     return {
         "total": len(violations),
         "errors": by_severity["error"],
+        "blocking_error_count": by_severity["error"] - library_errors,
+        "blocking_note": "errors that are not library or footprint-link findings, that is errors about the design. DRC missing connections (data.unconnected_count) are reported separately and are not in this count.",
         "warnings": by_severity["warning"],
         "exclusions": by_severity["exclusion"],
         "library_warnings": {
@@ -283,6 +301,64 @@ def _report_summary(violations: list[dict[str, Any]], max_violations: int, limit
     }
 
 
+def _mm_text(value: float) -> str:
+    return f"{program.format_mm(value)} mm"
+
+
+def _clearance_check_value(raw: str) -> float | None:
+    """The clearance of ``clearance_check`` in millimetres, ``None`` when the argument is empty."""
+    if raw is None or str(raw).strip() == "":
+        return None
+    value = parse_quantity(raw, name="clearance_check", dimension="length").to("millimeter").magnitude
+    if not math.isfinite(value) or not 0.0 <= value <= 100.0:
+        raise ToolFailure("input.out_of_range", "clearance_check must be from 0 mm to 100 mm", {"param": "clearance_check"})
+    return float(value)
+
+
+def _clearance_check(handle: JobHandle, board_path: str, value_mm: float, *, use_project_files: bool, refill_zones: bool, warnings: list[str]) -> dict[str, Any]:
+    """A second DRC run on a fresh staged copy of the board with a clearance rule of ``value_mm``, and what it found.
+
+    The first run's own overrides (``min_clearance``, ``min_track_width``) are not mixed in: the one rule added is "no copper gap below
+    ``value_mm``".  kicad-cli lists a gap that is too small once per pair of items and stops at 499 (``KICAD_REPORT_LIMITS``), so the count
+    is exact below the cap; at the cap it is a lower bound and ``smallest_gap_mm`` is the smallest of the gaps it did list, not necessarily the smallest.
+    """
+    prep = program.prepare(handle, board_path, kind="pcb", use_project_files=use_project_files, overrides={"clearance": value_mm}, validate=lambda copy: _read_board(copy, 0))
+    out = prep.work / "out"
+    out.mkdir(exist_ok=True)
+    args: list[Any] = ["pcb", "drc", "--format", "json", "--severity-all", "--units", "mm", "-o", out / "drc_clearance_check.json"]
+    if refill_zones:
+        args.append("--refill-zones")
+    args.append(prep.file)
+    program.run_cli(prep, args)
+    report = program.read_json_report(out / "drc_clearance_check.json", "DRC report of the clearance check")
+    found = [v for v in (_violation(raw) for raw in (report.get("violations") or [])) if v and v["type"] == "clearance"]
+    gaps = [v["actual_mm"] for v in found if "actual_mm" in v]
+    capped = len(found) in KICAD_REPORT_LIMITS
+    smallest = min(gaps) if gaps else None
+    at = _mm_text(value_mm)
+    if capped:
+        warnings.append(
+            f"clearance_check: {len(found)} clearance violations at {at} is the number at which kicad-cli stops listing them, so the true count is at least that "
+            "and smallest_gap_mm is only the smallest of the gaps it listed. Call again with a smaller clearance_check to get an exact count."
+        )
+    if not found:
+        meaning = f"no gap between copper of different nets is below {at}: the smallest gap on the board is at least {at}"
+    else:
+        meaning = f"{len(found)}{' or more' if capped else ''} copper gaps are below {at}"
+        if smallest is not None:
+            meaning += f"; the smallest gap listed is {smallest:g} mm" + (" (not necessarily the smallest: the list stops at the cap)" if capped else " (the smallest on the board: below the cap every gap is listed)")
+    return {
+        "clearance_mm": value_mm,
+        "violations": len(found),
+        "passes": not found,
+        "at_kicad_limit": capped,
+        "smallest_gap_mm": smallest,
+        "meaning": meaning,
+        "rule_set": {"source": ("the board's project rules" if use_project_files else "KiCad defaults") + f" plus one rule, clearance min {at}", "other_overrides": "min_clearance and min_track_width of this call are not part of this run"},
+        "how_to_read": "to measure the smallest gap, ask for a value just above the one you expect (for example 2 mm): every gap below it is listed, up to the cap",
+    }
+
+
 def drc(
     handle: JobHandle,
     *,
@@ -292,9 +368,11 @@ def drc(
     min_track_width: str,
     refill_zones: bool,
     max_violations: int,
+    clearance_check: str = "",
 ) -> Computed:
     max_violations = _limit(max_violations, 0, MAX_LISTED, "max_violations")
     overrides = _overrides(min_clearance, min_track_width)
+    check_value = _clearance_check_value(clearance_check)
     prep = program.prepare(
         handle,
         board_path,
@@ -338,8 +416,12 @@ def drc(
         )
     if summary["listed"] < summary["total"]:
         warnings.append(f"only {summary['listed']} of {summary['total']} violations are listed; data.violations.by_type counts all of them")
+    check = None
+    if check_value is not None:
+        check = _clearance_check(handle, board_path, check_value, use_project_files=bool(use_project_files), refill_zones=refill_zones, warnings=warnings)
     data = {
         "violations": summary,
+        "unconnected_count": len(unconnected),
         "unconnected": {"count": len(unconnected), "listed": len(listed_unconnected), "list": listed_unconnected},
         "schematic_parity": {"count": len(parity)},
         "rule_set": {**prep.rule_set, "checks_disabled": disabled},
@@ -348,14 +430,19 @@ def drc(
         "position_note": "x_mm and y_mm are the positions KiCad gives for each item involved (a track's start, a pad's centre, a via's centre); the marker of the violation itself is not in the report",
         "coordinates": "millimetres, x to the right, y down, as in the board file",
     }
+    if check is not None:
+        data["clearance_check"] = check
     _check_finite(data, "result")
     values = {
         "error_count": _count(summary["errors"]),
+        "blocking_error_count": _count(summary["blocking_error_count"]),
         "warning_count": _count(summary["warnings"]),
         "unconnected_count": _count(len(unconnected)),
         "violation_count": _count(summary["total"]),
         "library_warning_count": _count(summary["library_warnings"]["count"]),
     }
+    if check is not None:
+        values["clearance_check_violation_count"] = _count(check["violations"])
     return Computed(values=values, primary="error_count", warnings=warnings, data=data, artifacts=[artifact])
 
 
@@ -446,6 +533,7 @@ def erc(handle: JobHandle, *, schematic_path: str, use_project_files: bool, max_
     _check_finite(data, "result")
     values = {
         "error_count": _count(summary["errors"]),
+        "blocking_error_count": _count(summary["blocking_error_count"]),
         "warning_count": _count(summary["warnings"]),
         "violation_count": _count(summary["total"]),
         "library_warning_count": _count(summary["library_warnings"]["count"]),
@@ -462,6 +550,8 @@ def _layers(raw: str, board: dict[str, Any], kind: str) -> tuple[list[str], list
     if raw is None or raw.strip() == "":
         if kind == "gerbers":
             chosen = [n for n in available if PLOT_LAYER.match(n)]
+        elif kind == "png":
+            chosen = [n for n in PNG_DEFAULT_LAYERS if n in available]
         else:
             chosen = [*board["layers"]["copper"], *(["Edge.Cuts"] if "Edge.Cuts" in available else [])]
         return chosen, []
@@ -472,6 +562,8 @@ def _layers(raw: str, board: dict[str, Any], kind: str) -> tuple[list[str], list
     for name in names:
         if not LAYER_NAME.match(name):
             raise _bad(f"layer name {name[:40]!r} is not a KiCad layer name (letters, digits, '_' and '.' only)", layer=name[:40], available=available[:60], param="/layers")
+        if name not in available and LAYER_ALIASES.get(name) in available:
+            name = LAYER_ALIASES[name]
         if name not in available:
             raise _bad(f"the board has no layer named {name!r}; its layers are {available}", layer=name, available=available[:60], param="/layers")
         if name not in seen:
@@ -510,7 +602,7 @@ def export(handle: JobHandle, *, board_path: str, export: str, layers: str, per_
     def check(copy: Path) -> tuple[dict[str, Any], list[str]]:
         board = _read_board(copy, 0)
         chosen: list[str] = []
-        if kind in ("gerbers", "pdf", "svg"):
+        if kind in ("gerbers", "pdf", "svg", "png"):
             chosen, _ = _layers(layers, board, kind)
             if not chosen:
                 raise _bad("the board has no layer to plot", param="/board_path")
@@ -520,7 +612,7 @@ def export(handle: JobHandle, *, board_path: str, export: str, layers: str, per_
     prep = program.prepare(handle, board_path, kind="pcb", use_project_files=False, validate=check, stage_as=stem)
     board, plot_layers = prep.checked
     warnings = list(prep.warnings)
-    if kind not in ("gerbers", "pdf", "svg") and layers and layers.strip():
+    if kind not in ("gerbers", "pdf", "svg", "png") and layers and layers.strip():
         warnings.append(f"layers is ignored for the {kind} export")
     if per_layer and kind not in ("pdf", "svg"):
         warnings.append(f"per_layer is ignored for the {kind} export (it applies to pdf and svg)")
@@ -541,9 +633,9 @@ def export(handle: JobHandle, *, board_path: str, export: str, layers: str, per_
         records.append(program.run_cli(prep, drill_args))
     elif kind == "pos":
         records.append(program.run_cli(prep, [*base, "pos", "--format", "csv", "--units", "mm", "--side", "both", "-o", out / "positions.csv", prep.file]))
-    elif kind == "pdf":
+    elif kind in ("pdf", "png"):
         # kicad-cli has no fit-to-board page mode for pdf (only svg has --page-size-mode): turn the page of the copy to the board's shape and let
-        # --scale 0 (autoscale) fit the board to it
+        # --scale 0 (autoscale) fit the board to it.  A png is made from this same PDF (picture.render crops it to the ink)
         page = _orient_paper(prep.file, (board.get("outline") or {}).get("extents_mm"))
         if per_layer:
             args = [*base, "pdf", "--mode-separate", "--scale", "0", "-o", out, *common, "--layers", ",".join(own_layers), prep.file]
@@ -568,6 +660,41 @@ def export(handle: JobHandle, *, board_path: str, export: str, layers: str, per_
     formats = {".gtl": "gerber", ".gbl": "gerber", ".drl": "excellon", ".csv": "csv", ".pdf": "pdf", ".svg": "svg", ".gbrjob": "json", ".rpt": "text"}
     files: list[dict[str, Any]] = []
     artifacts = []
+    produced_count = len(produced)
+    png_data: dict[str, Any] | None = None
+    if kind == "png":
+        picture_made = None
+        png_error = None
+        try:
+            picture_made = picture.render((prep.work / produced[0].name).read_bytes())
+        except EngineUnavailable as exc:
+            png_error = {"code": exc.family, "message": exc.message, "install": exc.details.get("install", ""), "module": exc.details.get("module", "")}
+            warnings.append(
+                f"NO PNG WAS WRITTEN although export='png' was asked for: {exc.message.rstrip('. ')}. "
+                "The board PDF (same layers, autoscaled on its page) is returned instead (data.png_path is null)."
+            )
+        if picture_made is not None:
+            png_name = f"{stem}.png"
+            artifact = handle.write_bytes(png_name, picture_made.png, fmt="png")
+            artifacts.append(artifact)
+            digest = hashlib.sha256(picture_made.png).hexdigest()
+            files.append({"name": png_name, "bytes": len(picture_made.png), "sha256": digest, "format": "png"})
+            png_data = {
+                "png_path": artifact.path,
+                "png": {
+                    "width_px": picture_made.width,
+                    "height_px": picture_made.height,
+                    "bytes": len(picture_made.png),
+                    "sha256": digest,
+                    "cropped_to": "the drawn layers (the board outline when Edge.Cuts is among them) plus a 2 pt margin" if picture_made.cropped_to_ink else "nothing: the chosen layers draw nothing, so the whole page is shown",
+                    "from": "the board PDF of kicad-cli (KiCad's default colours, layers on top of each other, front side up) rasterised by PDFium",
+                },
+            }
+            if not picture_made.cropped_to_ink:
+                warnings.append("the chosen layers draw nothing on this board, so the picture is an empty page")
+            produced = []
+        else:
+            png_data = {"png_path": None, "png": {"written": False, "error": png_error}}
     for f in produced:
         name = f.name[len("out/") :]
         suffix = Path(name).suffix.lower()
@@ -597,8 +724,12 @@ def export(handle: JobHandle, *, board_path: str, export: str, layers: str, per_
         "files": files,
         "kicad": {"version": prep.version, "seconds": round(sum(r.seconds for r in records), 3)},
         "output": "gerbers use KiCad's default plot options with X2 attributes on; positions are millimetres with y UP (a position file's convention); "
-        "pdf and svg are one page with the chosen layers on top of each other (per_layer=true: one file per layer, Edge.Cuts on each)",
+        "pdf and svg are one page with the chosen layers on top of each other (per_layer=true: one file per layer, Edge.Cuts on each); "
+        "png is the same drawing as a picture cropped to the board, 1600 px wide (at most 4000 px on the long side)",
     }
+    if png_data is not None:
+        data.update(png_data)
+        data["layers_note"] = "png: front copper, back copper, front silkscreen and the outline unless layers says otherwise; names must be the board's own (aliases such as F.Silkscreen are accepted)"
     if kind == "gerbers":
         data["package"] = {
             "zip": zip_name,
@@ -613,7 +744,7 @@ def export(handle: JobHandle, *, board_path: str, export: str, layers: str, per_
         )
         if per_layer:
             data["per_layer"] = [f["name"] for f in files]
-    values = {"file_count": _count(len(produced))}
+    values = {"file_count": _count(produced_count)}
     return Computed(values=values, primary="file_count", warnings=warnings, data=data, artifacts=artifacts)
 
 

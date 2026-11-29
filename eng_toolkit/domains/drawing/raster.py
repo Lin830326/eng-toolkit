@@ -70,17 +70,20 @@ def render_png(pdf: bytes, width_mm: float, height_mm: float) -> tuple[bytes, in
     return encode_png(array.tobytes(), width, height), width, height, round(per_mm * 25.4, 2)
 
 
-def render_rgb(pdf: bytes, scale: float) -> tuple[bytes, int, int]:
+def render_rgb(pdf: bytes, scale: float, crop: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)) -> tuple[bytes, int, int]:
     """(RGB bytes, width px, height px) of the first page of ``pdf`` at ``scale`` pixels per PDF point, on white.
 
-    The one other caller is the ``plot`` domain, which rasterises the one-page PDF it has just made from its own SVG; the same
+    ``crop`` is the amount to leave out of the page on the (left, bottom, right, top) side, in PDF points: only the rest is rendered.
+
+    The other callers are the ``plot`` domain, which rasterises the one-page PDF it has just made from its own SVG, and ``pcb_export``
+    (``format png``), which rasterises the PDF that kicad-cli has just written from the toolkit's own copy of the board; the same
     rules hold: the PDF is never a caller's file, and every call into PDFium holds the lock.
     """
     pdfium = require_engine()
     with _LOCK:
         document = pdfium.PdfDocument(pdf)
         try:
-            bitmap = document[0].render(scale=scale, rev_byteorder=True)
+            bitmap = document[0].render(scale=scale, rev_byteorder=True, crop=crop)
             array = bitmap.to_numpy()
         finally:
             document.close()
