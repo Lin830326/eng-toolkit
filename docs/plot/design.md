@@ -215,9 +215,10 @@ Bars are axis-aligned rectangles and are cut at the plot area grown by 4 px.
 * **Seconds axes** (`plot_xy`, `plot_panels`; the left axes, the right axis and the shared x axis; not `plot_bar`): a linear axis whose
   title gives seconds (`Time (s)`, `Time [s]`, `Time, s`, `Time / s` or just `s`) and whose largest magnitude is below 1 s (and not zero)
   gets tick labels with one SI prefix chosen by that magnitude: `ms` from 1e-3, `us` from 1e-6, `ns` from 1e-9, else `ps`.  A 2.100 ..
-  2.106 ms window reads `2.1 ms, 2.101 ms, ... 2.106 ms` instead of `2.1e-3, 2.102e-3`.  The title stays the caller's text; the data,
+  2.106 ms window reads `2.1 ms, 2.101 ms, ... 2.106 ms` instead of `2.1e-3, 2.102e-3`.  The data,
   the axis range, `ticks` and the mapping stay in seconds; `data.panels[].axes.<axis>.si_prefix` (`prefix`, `factor_s`, `unit`,
   `tick_labels`) and a warning say that the labels are scaled.  Axes up to 1 s and any other unit keep the plain labels.
+  Round 4 (judge F3-16): the drawn title names the tick unit, so it never says seconds over ms ticks: `Time (s)` is drawn as `Time (s, ticks in ms)`, `Time [s]` as `Time [s, ticks in ms]`, `Time, s` as `Time, s (ticks in ms)`; `axes.<axis>.title_shown` holds the drawn title and the warning names it.
 * Tick labels never overlap: every k-th label is kept, the smallest k for which estimated label boxes are at least 8 px (x) or 2 px
   (y) apart; tick marks and grid lines stay at every tick.
 
@@ -297,7 +298,25 @@ A line with `markers=true` uses the envelope for the line and the cells for the 
   If no values fall in the bins, density is undefined and returns `input.invalid` at `/bin_edges`. Counts and cumulative counts
   remain zero in that case. `data.histogram` holds numeric `bin_edges`, exact decimal strings in `bin_edges_exact`, raw counts,
   heights, the rule used and the counts outside. Integral edges remain integers in the metadata, including above 2^53.
-* Category labels are shortened to about 24 characters with an ellipsis and thinned so they do not overlap.
+* Category labels are shortened to about 24 characters with an ellipsis (round 4, judge E3-10: a name is no longer thinned out while a
+  layout exists that shows it).  The layout is planned from the widths (0.6 em per character at 12 px) and re-drawn until it is stable:
+  (1) flat names when the band of one category is at least the widest pair of neighbours plus 8 px; (2) with `width` 0 (automatic,
+  the default; 800 px) the chart widens in steps of 10 px to at most 1200 px until the flat names fit; (3) names turned 45 degrees
+  (anchor at the end of the text under its tick, `rotate(-45)`) when a band is at least 1.2 line heights over sin 45 degrees plus 2 px
+  (22 px at 12 px), the chart widening to at most 1600 px when the width is automatic; (4) names turned 90 degrees (band of 16.4 px).
+  A turned name needs room below the plot (at most 40 % of the chart height; the plot area shrinks by it; longer names are cut with an
+  ellipsis) and room to the left of the first tick (`left` grows).  A `width` given by the caller is never changed: the names turn
+  instead.  Only when even vertical names do not fit (a narrow fixed width, or more than about 90 categories at 1600 px; up to 40 are always shown at an automatic width) are some
+  names left out (every k-th, the smallest k that fits); the warning lists the first six names left out and `data.category_layout`
+  has `label_rotation_deg`, `width_px`, `width_automatic` and `labels_left_out`.  A single category is never turned or widened.
+  Test: `tests/test_plot_r4.py` (the five names of the round-3 chart, geometry checked from the SVG text positions).
+* **Style factors** (round 4, judges S1-2, M4, F1-15): `x_factor` and `y_factor` (and `y2_factor` for `y2_columns`) of `plot_xy`, `x_factor`
+  and a fifth `y_factor` field per panel record of `plot_panels`, and `y_factor` of `plot_bar` (bar mode; refused for a histogram, whose
+  edges are in the data unit) multiply the plotted values: plotted = factor x value, for CSV columns and inline series, error bars by
+  the magnitude of the factor; applied after `unwrap_phase`.  Zero, a bool or text that is not a number are refused at the parameter,
+  as are factors outside 1e-30..1e30 and products beyond 1e100.  Fixed ranges, `hlines`, `vlines`, `band` and `marker` are in plotted
+  units; `data.series` and the axes describe plotted values; `data.scaling` and a warning state the factors; the axis titles stay the
+  caller's (the tool does not know the unit).  The file is not changed.  Name clash avoided on purpose: `x_scale` / `y_scale` already mean linear or log.
 * `hlines` (`"value,label;..."`, at most 10, the parser and the label placer of `plot_xy`): dashed limit lines across the plot area, e.g.
   an allowable value over a bar chart or a minimum count over a histogram.  With an automatic y range the axis grows to include them;
   with a fixed `y_range` a line outside it is not drawn and a warning says so; `data.reference_lines.hlines` lists them.  There is no

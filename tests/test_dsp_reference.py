@@ -137,7 +137,9 @@ def test_kaiser_order_and_beta_match_kaiserord():
         n_ref, beta_ref = sig.kaiserord(atten, width)
         fs = 2.0  # width is a fraction of Nyquist (= 1 Hz): the transition runs from 0.4 to 0.4 + width Hz
         r = ok(filter_design, family="fir_kaiser", response="lowpass", sample_rate=f"{fs!r} Hz", passband_edge="0.4 Hz", stopband_edge=f"{0.4 + width!r} Hz", stopband_attenuation_db=atten, points=16)
-        assert r.data["num_taps"] == n_ref and r.data["beta"] == pytest.approx(beta_ref, abs=1e-12)
+        # the closed-form count is scipy's; since round 4 the tool steps the taps up from it until the measured attenuation reaches the request + 0.1 dB
+        assert r.data["design_iteration"]["taps_from_formula"] == n_ref and r.data["num_taps"] >= n_ref and r.data["beta"] == pytest.approx(beta_ref, abs=1e-12)
+        assert r.data["measurement"]["stopband_attenuation_db"] >= atten + 0.1 - 1e-9 and r.data["num_taps"] - n_ref <= 40
     assert sig.kaiser_beta(60.0) == pytest.approx(win.kaiser_beta(60.0), abs=1e-12)
 
 

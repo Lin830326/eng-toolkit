@@ -54,6 +54,10 @@ def _count(response: str) -> int:
     return 1 if response in ("lowpass", "highpass") else 2
 
 
+def _lines_text(lines: list[str]) -> str:
+    return chr(10).join(lines) + chr(10)
+
+
 def _complex_list(r: np.ndarray) -> list[complex]:
     return [complex(v) for v in sorted(r, key=lambda v: (round(v.real, 12), v.imag))]
 
@@ -106,8 +110,10 @@ def _bands(response: str, p: list[float], s: list[float], nyq: float) -> tuple[l
         "highpass, bandpass or bandstop. Give either order+cutoff, or a specification (passband_edge, stopband_edge, "
         "passband_ripple_db, stopband_attenuation_db) and the minimum order is computed from the closed-form order equation. "
         "Frequencies carry units ('2 kHz', 'low, high' for band responses); sample_rate too. Returns second-order sections, (b, a), "
-        "poles and zeros, a stability check, gain at the edges, group delay, and a magnitude/phase table (CSV). FIR returns taps, "
-        "measured ripple and attenuation and the linear-phase check. order = prototype order (IIR, at most 40) or number of taps (FIR, at most 4095)."
+        "poles and zeros, a stability check, edge gains, group delay, a magnitude/phase table (CSV) and the coefficients as "
+        "iir_sos.csv or fir_coefficients.csv. FIR returns taps, measured ripple and attenuation, linear-phase check; "
+        "a fir_kaiser specification adds taps until the measured attenuation is the request + 0.1 dB. "
+        "order = prototype order (IIR, <= 40) or number of taps (FIR, <= 4095)."
     ),
 )
 def filter_design(
@@ -296,6 +302,13 @@ def filter_design(
                     raise UnitsError("input.out_of_range", f"the specification needs {plan.taps} taps, above the limit {MAX_TAPS}: widen the transition band or relax the attenuation", {"param": "stopband_edge", "needed_taps": plan.taps, "limit": MAX_TAPS})
                 taps, beta, cutoffs = plan.taps, plan.beta, plan.cutoffs_hz
                 warnings += plan.notes
+                if window == "kaiser" and rs > 0.0:
+                    # the closed-form order can land a few tenths of a dB short: step the taps up until the measurement reaches the request
+                    pb0, sb0 = _bands(resp, [min(max(e, 0.0), nyq) for e in pass_hz], [min(max(e, 0.0), nyq) for e in stop_hz], nyq)
+                    taps, refinement = fir.refine_kaiser(resp, plan, pb0, sb0, fs, rs, rp, MAX_TAPS)
+                    data["design_iteration"] = refinement
+                    if not refinement["reached"]:
+                        warnings.append(refinement["note"])
                 trans = plan.transition_hz
                 data["order_formula"] = (
                     "Kaiser: beta = 0.1102 (A - 8.7) for A > 50, 0.5842 (A - 21)^0.4 + 0.07886 (A - 21) for 21 <= A <= 50, 0 below; "
@@ -369,9 +382,18 @@ def filter_design(
             if "stopband_attenuation_db" in meas:
                 values["stopband_attenuation_db"] = qty(meas["stopband_attenuation_db"], "decibel", label="stopband_attenuation_db")
             primary = "num_taps"
+        artifacts = []
+        if fam.startswith("fir_"):
+            lines = ["index,coefficient"] + [f"{i},{float(c)!r}" for i, c in enumerate(data["coefficients"])]
+            artifacts.append(handle.write_text("fir_coefficients.csv", _lines_text(lines), fmt="csv"))
+            data["coefficients_file"] = {"file": "fir_coefficients.csv", "rows": len(lines) - 1, "columns": ["index", "coefficient"], "note": "one tap per row, index from 0 (h[0] first), shortest round-trip repr: paste or load it into firmware as is"}
+        else:
+            lines = ["section,b0,b1,b2,a0,a1,a2"] + [f"{i + 1}," + ",".join(repr(float(c)) for c in row) for i, row in enumerate(data["sos"])]
+            artifacts.append(handle.write_text("iir_sos.csv", _lines_text(lines), fmt="csv"))
+            data["coefficients_file"] = {"file": "iir_sos.csv", "rows": len(lines) - 1, "columns": ["section", "b0", "b1", "b2", "a0", "a1", "a2"], "note": "second-order sections in the order to run them; the overall gain is in the first section; a0 = 1"}
         table = handle.write_text("filter_response.csv", csv_text(["frequency_hz", "magnitude_db", "phase_deg"], [f_grid, mag_db, phase_deg]), fmt="csv")
         data["table"] = {"file": "filter_response.csv", "rows": n_rows, "columns": ["frequency_hz", "magnitude_db", "phase_deg"], "grid": "linear, 0 to Nyquist", "floor": "magnitude floored at -300 dB; phase unwrapped along the grid"}
-        return Computed(values=values, primary=primary, warnings=warnings, data=clean(data), artifacts=[table])
+        return Computed(values=values, primary=primary, warnings=warnings, data=clean(data), artifacts=[table, *artifacts])
 
     return run("dsp_filter_design", inputs, compute)
 
