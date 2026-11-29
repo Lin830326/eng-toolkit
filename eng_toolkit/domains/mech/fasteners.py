@@ -7,6 +7,10 @@ Formulas (textbook, the usual forms of ISO 898-1 / VDI 2230 / Shigley practice; 
 * proof strength ``Sp``: given, else estimated as ``0.9 Rp`` (see docs/calc-mech/design.md for the accuracy of that estimate)
 * torque-preload (short form) ``T = K F d``
 * bolt load under an external axial load ``P`` carried in part by the bolt: ``F_b = F_i + C P``
+* preload fatigue (optional block; Shigley, Mechanical Engineering Design, bolted-joint fatigue chapter): with ``C = kb/(kb+km)``,
+  ``sigma_i = F_i/A_t``, ``sigma_a = C (Pmax - Pmin)/(2 A_t)``, ``sigma_m = sigma_i + C (Pmax + Pmin)/(2 A_t)``; the load line runs from
+  ``(sigma_i, 0)`` through ``(sigma_m, sigma_a)``; Goodman ``n = Se (Sut - sigma_i) / (Sut sigma_a + Se (sigma_m - sigma_i))``; Gerber from
+  the intersection of that line with ``sigma_a/Se + (sigma_m/Sut)^2 = 1``; joint separation at ``P = F_i/(1 - C)``
 """
 
 from __future__ import annotations
@@ -67,7 +71,9 @@ def class_strengths_mpa(prop_class: str) -> tuple[float, float]:
         "Check a metric bolt in tension: tensile stress area, proof load, the torque <-> preload relation T = K*F*d, "
         "and utilization against the proof load (optionally with an external axial load). Give EXACTLY ONE of "
         "'torque' (tightening torque -> preload) or 'preload' (-> required torque). Tension only: shear, bending, "
-        "fatigue and thread stripping are not checked."
+        "thread stripping are not checked. Optional preload-fatigue block (external_load_min/max, joint_stiffness_ratio, "
+        "endurance_limit): alternating and mean bolt stress, Goodman or Gerber factor with the preload as fixed start of the load line, "
+        "and the joint-separation check. The caller must give C and Se; neither is guessed."
     ),
 )
 def bolt_check(
@@ -106,6 +112,21 @@ def bolt_check(
             "Empty = estimated as 0.9 x the nominal yield strength of the class."
         ),
     ] = "",
+    external_load_min: Annotated[
+        str, Field(description="Preload fatigue: minimum axial external load per bolt, e.g. '0 kN' (blank = 0). Needs external_load_max.")
+    ] = "",
+    external_load_max: Annotated[
+        str, Field(description="Preload fatigue: maximum axial external load per bolt, e.g. '6 kN'. Needs joint_stiffness_ratio and endurance_limit.")
+    ] = "",
+    joint_stiffness_ratio: Annotated[
+        float, Field(description="Preload fatigue: C = kb/(kb+km), 0 < C < 1. No default: 0 = not given. Give the person's or a computed value.")
+    ] = 0.0,
+    endurance_limit: Annotated[
+        str, Field(description="Preload fatigue: bolt endurance amplitude Se, e.g. '129 MPa'. Include the thread stress concentration; no Kf is applied again.")
+    ] = "",
+    mean_method: Annotated[
+        str, Field(description="Preload fatigue criterion: 'goodman' (default) or 'gerber'. Uses the class tensile strength Rm as Sut.")
+    ] = "goodman",
     unit_system: UnitSystemIn = "metric",
 ) -> ToolResult:
     inputs = {
@@ -118,6 +139,11 @@ def bolt_check(
         "external_load": external_load,
         "load_share": load_share,
         "proof_strength": proof_strength,
+        "external_load_min": external_load_min,
+        "external_load_max": external_load_max,
+        "joint_stiffness_ratio": joint_stiffness_ratio,
+        "endurance_limit": endurance_limit,
+        "mean_method": mean_method,
         "unit_system": unit_system,
     }
 
@@ -224,6 +250,99 @@ def bolt_check(
             )
         if ext > 0 and share >= 1.0:
             warnings.append("load_share = 1: the bolt is assumed to carry the whole external load (no joint-stiffness credit)")
+        fatigue_data: dict = {}
+        wants_fatigue = (
+            not is_blank(external_load_max) or not is_blank(external_load_min) or not is_blank(endurance_limit)
+            or joint_stiffness_ratio != 0.0 or mean_method != "goodman"
+        )
+        if wants_fatigue:
+            for name, missing in (
+                ("external_load_max", is_blank(external_load_max)),
+                ("joint_stiffness_ratio", joint_stiffness_ratio == 0.0),
+                ("endurance_limit", is_blank(endurance_limit)),
+            ):
+                if missing:
+                    raise UnitsError(
+                        "input.missing",
+                        f"preload fatigue needs external_load_max, joint_stiffness_ratio and endurance_limit together; '{name}' is missing. "
+                        "The joint stiffness ratio and the endurance limit are never guessed: ask the person or compute them",
+                        {"param": "/" + name},
+                    )
+            if mean_method not in ("goodman", "gerber"):
+                raise UnitsError("input.invalid", "'mean_method' must be 'goodman' or 'gerber'", {"param": "/mean_method", "received": str(mean_method)})
+            c_ratio = plain_number(joint_stiffness_ratio, name="joint_stiffness_ratio", lo=0.0, hi=1.0, lo_open=True)
+            if c_ratio >= 1.0:
+                raise UnitsError("input.invalid", "'joint_stiffness_ratio' must be below 1 (C = kb/(kb+km))", {"param": "/joint_stiffness_ratio"})
+            p_max = float(positive_quantity(external_load_max, name="external_load_max", dimension="force", unit="N", lo=1e-3, hi=1e8).to("N").magnitude)
+            p_min = 0.0
+            if not is_blank(external_load_min):
+                pm_q = parse_quantity(external_load_min, name="external_load_min", dimension="force")
+                p_min = float(pm_q.to("N").magnitude)
+                if not 0.0 <= p_min <= 1e8:
+                    raise UnitsError("input.invalid", "'external_load_min' must be between 0 and external_load_max (tension)", {"param": "/external_load_min"})
+            if p_min > p_max:
+                raise UnitsError("input.invalid", "'external_load_min' must not exceed 'external_load_max'", {"param": "/external_load_min"})
+            se = float(positive_quantity(endurance_limit, name="endurance_limit", dimension="pressure", unit="MPa", lo=1.0, hi=3000.0).to("MPa").magnitude)
+            sigma_i = f_i / a_s
+            if sigma_i >= rm:
+                raise UnitsError("input.invalid", f"preload stress {sigma_i:.0f} MPa is not below the tensile strength {rm:.0f} MPa", {"param": "/preload"})
+            sigma_a = c_ratio * (p_max - p_min) / (2.0 * a_s)
+            d_sigma = c_ratio * (p_max + p_min) / (2.0 * a_s)  # sigma_m - sigma_i
+            sigma_m = sigma_i + d_sigma
+            p_sep = f_i / (1.0 - c_ratio)
+            sep_factor = p_sep / p_max
+            peak = f_i + c_ratio * p_max
+            values["bolt_alternating_stress"] = out(ureg.Quantity(sigma_a, "MPa"), units["stress"])
+            values["bolt_mean_stress"] = out(ureg.Quantity(sigma_m, "MPa"), units["stress"])
+            values["preload_stress"] = out(ureg.Quantity(sigma_i, "MPa"), units["stress"])
+            values["peak_bolt_load"] = F(peak)
+            values["peak_proof_utilization"] = QuantityOut(quantity=peak / f_proof, unit="dimensionless")
+            values["separation_load"] = F(p_sep)
+            values["separation_safety_factor"] = QuantityOut(quantity=sep_factor, unit="dimensionless")
+            if sep_factor <= 1.0:
+                warnings.append(
+                    f"external_load_max {p_max:g} N reaches the separation load {p_sep:g} N: the joint opens, the bolt takes the whole load and "
+                    "the stiffness-ratio model is invalid; fatigue_safety_factor is not given. Raise the preload or reduce the load"
+                )
+            elif sigma_a <= 0.0:
+                fatigue_data["fatigue_safety_factor_reason"] = "no load swing (external_load_min = external_load_max): unbounded factor omitted"
+            else:
+                if mean_method == "goodman":
+                    n_fat = se * (rm - sigma_i) / (rm * sigma_a + se * d_sigma)
+                else:
+                    qa = d_sigma * d_sigma / (rm * rm)
+                    qb = sigma_a / se + 2.0 * sigma_i * d_sigma / (rm * rm)
+                    qc = sigma_i * sigma_i / (rm * rm) - 1.0
+                    n_fat = (-qb + math.sqrt(qb * qb - 4.0 * qa * qc)) / (2.0 * qa)
+                values["fatigue_safety_factor"] = QuantityOut(quantity=n_fat, unit="dimensionless")
+                if n_fat < 1.0:
+                    warnings.append(f"{mean_method} fatigue safety factor {n_fat:.2f} is below 1: the bolt is predicted to fail in fatigue at the endurance life")
+                if sep_factor < 1.2:
+                    warnings.append(f"joint separation margin is only {sep_factor:.2f} x the maximum external load: the preload may be lost under scatter")
+            if peak / f_proof > 1.0:
+                warnings.append(f"peak bolt load is {peak / f_proof:.2f} x the proof load")
+            fatigue_data = {
+                **fatigue_data,
+                "preload_fatigue": {
+                    "method": f"{mean_method}; Shigley, Mechanical Engineering Design, bolted-joint fatigue (load line from the preload stress)",
+                    "sigma_i_mpa": sigma_i,
+                    "sigma_a_mpa": sigma_a,
+                    "sigma_m_mpa": sigma_m,
+                    "ultimate_strength_mpa": rm,
+                    "ultimate_strength_source": f"nominal tensile strength Rm of class {property_class}",
+                    "endurance_limit_mpa": se,
+                    "endurance_limit_note": "the Se you gave is used as is: it must already include the thread stress concentration (Kf); no Kf is applied again",
+                    "joint_stiffness_ratio": c_ratio,
+                    "joint_stiffness_ratio_source": "given by the caller (not estimated)",
+                    "external_load_min_n": p_min,
+                    "external_load_max_n": p_max,
+                    "separation_load_n": p_sep,
+                    "separates": sep_factor <= 1.0,
+                    "formula": "sigma_a = C (Pmax-Pmin)/(2 At); sigma_m = Fi/At + C (Pmax+Pmin)/(2 At); Goodman n = Se (Sut - si)/(Sut sa + Se (sm - si)); separation at Fi/(1-C)",
+                },
+            }
+            if not is_blank(external_load):
+                warnings.append("external_load and external_load_max are separate inputs: bolt_load and utilization use external_load; the fatigue block uses external_load_min and external_load_max")
         return Computed(
             values=values,
             primary="utilization",
@@ -239,6 +358,7 @@ def bolt_check(
                 "proof_strength_source": sp_source,
                 "nut_factor": k,
                 "solved_for": "preload" if have_t else "tightening_torque",
+                **fatigue_data,
             },
         )
 
@@ -250,7 +370,7 @@ def bolt_check(
         compute=compute,
         engines=("pint",),
         standing_warnings=(
-            "Axial tension only. The torsion locked in by tightening, shear and bending, fatigue, embedment, joint "
+            "Axial tension only. The torsion locked in by tightening, shear and bending, fatigue (except the optional preload-fatigue block), embedment, joint "
             "stiffness and thread stripping are not checked. Torque-to-preload scatter of +/-25 % or more is normal.",
         ),
     )

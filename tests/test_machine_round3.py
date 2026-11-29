@@ -84,12 +84,14 @@ def test_machine_gear_is_spur_only_with_the_transverse_module_so_d_is_module_tim
 
 
 @pytest.mark.asyncio
-async def test_the_gear_description_says_spur_only_and_how_to_use_a_helical_module():
+async def test_the_gear_description_names_the_helix_angle_the_axial_force_and_the_shaft_reactions():
     from fastmcp import Client
 
     from eng_toolkit.gateway.server import gateway
 
     async with Client(gateway) as client:
         tools = {t.name: t.description for t in await client.list_tools()}
-    assert "Spur only" in tools["machine_gear"] and "transverse module" in tools["machine_gear"] and len(tools["machine_gear"]) < 650
+    # round 4 (M1-r3-1): machine_gear takes helix_angle (d = z*m_n/cos(beta), Wa) and returns shaft_reactions; it was spur only before
+    gear_text = tools["machine_gear"]
+    assert "helix_angle" in gear_text and "z*m_n/cos(beta)" in gear_text and "Wa" in gear_text and "shaft_reactions" in gear_text and len(gear_text) < 1000
     assert "|mean|+alternating" in tools["machine_shaft"] and len(tools["machine_shaft"]) < 650

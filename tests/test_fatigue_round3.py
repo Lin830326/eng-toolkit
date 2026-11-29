@@ -159,10 +159,12 @@ def test_correction_mode_warns_that_a_preloaded_bolt_is_not_a_proportional_case(
     # the judge's input (M3-1): n = 1/(Sa/Se + Sm/Su) = 1/(3.08/129 + 447/800) = 1.716, but a bolt with a fixed preload has n of about 12
     close(v(r, "safety_factor"), 1.0 / (3.08 / 129 + 447 / 800), rel=1e-9)
     warning = next(w for w in r.warnings if "proportional loading" in w)
-    assert "NOT valid" in warning and "preloaded bolt" in warning and "constant preload" in warning
+    # round 4 (M3-2): one clear sentence that does not say 'conservative' and 'too low' together, and names the bolt tool
+    assert "not valid" in warning and "preloaded bolts" in warning and "mech_bolt_check preload fatigue" in warning
+    assert "conservative" not in warning and "too low" not in warning
     assert "145 times the amplitude" in warning  # 447/3.08
     assumptions = r.data["assumptions"]
-    assert "proportional loading" in assumptions and "NOT valid" in assumptions and "bolt" in assumptions and "mean stays fixed" in assumptions
+    assert "proportional loading" in assumptions and "not valid" in assumptions and "bolt" in assumptions and "mean stays fixed" in assumptions
 
 
 def test_the_warning_appears_in_correction_mode_even_with_zero_mean_and_in_curve_mode_with_a_mean_only():
@@ -184,7 +186,7 @@ async def test_description_says_proportional_and_not_for_bolts():
 
     async with Client(gateway) as client:
         description = {t.name: t.description for t in await client.list_tools()}["fatigue_sn"]
-    assert "PROPORTIONAL" in description and "bolts" in description and len(description) < 650
+    assert "proportional" in description and "preloaded bolts" in description and "mech_bolt_check preload fatigue" in description and len(description) < 650
 
 
 @pytest.mark.parametrize(

@@ -46,7 +46,9 @@ valve-sizing coefficient (Kv/Cv) conversion.
 
 All four mech tools take `unit_system` (`metric`: kN, kN m, mm, MPa; `imperial`: lbf, in lbf, in, ksi); inputs accept any unit.
 
-Not done (deliberately): bolt shear/bending/combined stress, VDI 2230 joint stiffness and embedment, fatigue, thread stripping,
+Round 4 (UAT round 3, judge M3): `bolt_check` has an optional preload-fatigue block (`external_load_min`, `external_load_max`, `joint_stiffness_ratio`, `endurance_limit`, `mean_method`). With `C = kb/(kb+km)` (never defaulted: the caller or a stiffness calculation supplies it), `sigma_i = F_i/A_t`, `sigma_a = C (Pmax - Pmin)/(2 A_t)` and `sigma_m = sigma_i + C (Pmax + Pmin)/(2 A_t)`, the load line runs from `(sigma_i, 0)` through `(sigma_m, sigma_a)` (the preload is the fixed start, not the origin). Goodman: `n = Se (Sut - sigma_i)/(Sut sigma_a + Se (sigma_m - sigma_i))`; Gerber: the positive root of `(d/Sut)^2 n^2 + (sigma_a/Se + 2 sigma_i d/Sut^2) n + (sigma_i/Sut)^2 - 1 = 0` with `d = sigma_m - sigma_i`, equal to Shigley's closed form when Pmin = 0. `Sut` is the nominal Rm of the class; `Se` is the caller's and already contains the thread notch, so no Kf is applied. The joint separates at `P = F_i/(1 - C)`; at or above it no fatigue factor is given (the stiffness model no longer holds) and a warning says so. The `fatigue_sn` proportional-load factor of the same bolt (the trap of three rounds) is no longer the only tool route. Source: Shigley, *Mechanical Engineering Design*, bolted-joint fatigue; tests recompute the factor by hand and by bisection on the load line.
+
+Not done (deliberately): bolt shear/bending/combined stress, VDI 2230 joint stiffness and embedment (the stiffness ratio is an input), thread stripping,
 UN-thread stress areas; bearing equivalent load `X Fr + Y Fa`, the reliability factor `a1`, `a_ISO` modified life, static
 rating, grease life, speed limits; spring fatigue (Goodman/Zimmerli), surge frequency, set removal, extension and torsion
 springs, tapered or rectangular wire; beam shear stress, indeterminate beams (fixed-fixed, propped), several loads and

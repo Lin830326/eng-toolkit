@@ -209,9 +209,13 @@ of metals,” *Journal of Materials* 5, 767-778, 1970; Walker, ASTM STP 462,
 Safety is a proportional-load multiplier that scales Sa and Sm together.
 This is the one assumption that makes it unsafe to use blindly (judge M3-1, the bolt trap): a preloaded bolt keeps its
 mean stress (the preload) fixed and only the alternating part grows with the load, so the factor from a proportional
-load line through the origin is several times too low (a bolt with Sa 3.08 MPa, Sm 447 MPa, Se 129 MPa, Su 800 MPa
+load line through the origin does not describe it (a bolt with Sa 3.08 MPa, Sm 447 MPa, Se 129 MPa, Su 800 MPa
 gets 1.7 from the tool against about 12 from the preloaded-bolt form n = Se (Su - Si)/(Su Sa + Se (Sm - Si)) with Si the
-preload stress). The tool does not refuse and does not model the constant-preload load line. Since round 3 the tool
+preload stress; the plain ratio Se/Sa = 41.9 ignores the mean and is far too high). The tool does not refuse and does not model the
+constant-preload load line; since round 4 `mech_bolt_check` does (preload fatigue block), and the warning says in one sentence
+(round-3 judge M3-2: the old text put "conservative" and "too low" side by side and was read the wrong way round): "Mean and
+alternating stress are assumed to scale together (proportional loading); for constant-mean cases such as preloaded bolts the result is
+not valid: use mech_bolt_check preload fatigue." Since round 3 the tool
 description, `data.assumptions` and a warning (always in `correction` mode, in the other modes whenever a positive mean
 is given with an amplitude and a safety factor is computed) say that the factor assumes proportional loading and is NOT
 valid where the mean stays fixed; the warning adds the mean/amplitude ratio when the mean is more than 20 times the
