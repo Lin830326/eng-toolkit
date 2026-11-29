@@ -263,3 +263,71 @@ def test_strokes_per_cycle_validation_and_odd_counts():
     three = ok(drive_sizing, strokes_per_cycle=3, cycle_time="3.6 s", **M4)
     close(v(three, "net_travel"), 1.0)
     close(v(three, "rms_torque_with_rotor"), _m4_profile_rms(M4_FORWARD+";"+M4_BACK+";"+M4_FORWARD), rel=1e-3)
+
+
+# 6-station indexing table with a 200 N clamp force held in the dwell (uat/scenarios/H6_indexing_table_servo.json, uat/truth/H6_indexing_table_servo.py).
+H6 = dict(model="rotary", distance="1.0472 rad", move_time="0.36 s", acceleration_time="0.12 s", cycle_time="1.2 s",
+          load_inertia="2.316 kg*m^2", coulomb_friction="1.5 N*m", gear_ratio=20, efficiency=0.92, rotor_inertia="1.38e-4 kg*m^2",
+          rated_torque="2.39 N*m", candidates="A,1.38e-4 kg*m^2,2.39 N*m,7.16 N*m,3000 rpm,5000 rpm")
+
+
+def _h6_hand_rms(hold_load):
+    """Exact RMS of the H6 motor torque over one cycle, from plain rigid-body formulas (not the tool)."""
+    jl, ratio, eta, fric, jm = 2.316, 20.0, 0.92, 1.5, 1.38e-4
+    w, a = 1.0472/0.24, 1.0472/0.24/0.12
+    def motor(load_side):            # motoring: T/(k eta); braking: T eta/k
+        return load_side/ratio/eta if load_side > 0 else load_side*eta/ratio
+    segments = [(0.12, motor(jl*a+fric)+jm*ratio*a, motor(jl*a+fric)+jm*ratio*a),
+                (0.12, motor(fric), motor(fric)),
+                (0.12, motor(-jl*a+fric)-jm*ratio*a, motor(-jl*a+fric)-jm*ratio*a),
+                (0.84, hold_load/ratio/eta, hold_load/ratio/eta)]
+    return math.sqrt(sum(d*(x*x+x*y+y*y)/3 for d, x, y in segments)/1.2), w
+
+
+def test_dwell_without_dwell_load_is_flagged_and_the_assumption_says_so():
+    r = ok(drive_sizing, **H6)
+    # the false pass of the UAT: nothing held while stopped gives 1.947 N*m (19 % margin), which the tool still reports as before
+    close(v(r, "rms_torque_with_rotor"), _h6_hand_rms(0.0)[0], rel=1e-4)
+    assert r.data["dwell_load_given"] is False
+    sentence = "dwell load = 0 (nothing held while stopped): give dwell_load if the drive holds a clamp force, gravity, spring or pressure"
+    assert sentence in r.data["assumptions"] and sentence in r.warnings
+    thin = [w for w in r.warnings if "margin below 30 %" in w]
+    assert len(thin) == 1 and "No dwell load was given" in thin[0] and "(19%)" in thin[0]
+    assert r.data["candidates"][0]["status"].startswith("pass")
+
+
+def test_dwell_load_given_holds_the_clamp_force_and_fails_the_750w():
+    r = ok(drive_sizing, dwell_load="44 N*m", **H6)    # 200 N x 0.22 m
+    assert r.data["dwell_load_given"] is True
+    assert not any("nothing held while stopped" in w for w in r.warnings + r.data["assumptions"])
+    assert not any("No dwell load was given" in w for w in r.warnings)
+    # independent hand value 2.79 N*m (the tool divides a held load by the efficiency; the ideal T/k alone gives 2.68 N*m)
+    close(v(r, "rms_torque_with_rotor"), _h6_hand_rms(44.0)[0], rel=1e-4)
+    assert 2.78 < v(r, "rms_torque_with_rotor") < 2.80
+    assert r.data["candidates"][0]["status"].startswith("fail") and r.data["candidates"][0]["rated_torque_margin_N_m"] < 0
+    assert any("divided by the gear efficiency" in a for a in r.data["assumptions"])
+    # an explicit zero is a stated choice: no flag
+    zero = ok(drive_sizing, dwell_load="0 N*m", **H6)
+    assert zero.data["dwell_load_given"] is True and not any("nothing held while stopped" in w for w in zero.warnings)
+
+
+def test_dwell_flag_is_absent_without_a_dwell_and_for_an_explicit_profile_with_a_held_row():
+    no_dwell = ok(drive_sizing, **{**H6, "cycle_time": "0.36 s"})     # cycle equals the move: no standstill
+    assert no_dwell.data["dwell_load_given"] is None and not any("nothing held" in w for w in no_dwell.warnings)
+    move_only = ok(drive_sizing, **{k: x for k, x in H6.items() if k != "cycle_time"})
+    assert move_only.data["dwell_load_given"] is None
+    rows = "0.12 s,0 rad/s,4.3633 rad/s,0 N*m;0.12 s,4.3633 rad/s,4.3633 rad/s,0 N*m;0.12 s,4.3633 rad/s,0 rad/s,0 N*m;0.84 s,0 rad/s,0 rad/s,{}"
+    common = {k: x for k, x in H6.items() if k in ("model", "load_inertia", "coulomb_friction", "gear_ratio", "efficiency", "rotor_inertia", "rated_torque", "candidates")}
+    empty = ok(drive_sizing, profile=rows.format("0 N*m"), **common)
+    assert empty.data["dwell_load_given"] is False
+    assert any(w.startswith("Profile row(s) 4 stand still with load effort 0") for w in empty.warnings)
+    held = ok(drive_sizing, profile=rows.format("44 N*m"), **common)
+    assert held.data["dwell_load_given"] is True and not any("stand still" in w for w in held.warnings)
+    close(v(held, "rms_torque_with_rotor"), _h6_hand_rms(44.0)[0], rel=1e-3)
+
+
+def test_gravity_dwell_of_a_vertical_axis_counts_as_a_held_load():
+    r = ok(drive_sizing, model="screw", distance="0.1 m", move_time="0.5 s", cycle_time="2 s", load_mass="10 kg", lead="10 mm",
+           gravity_angle="90 deg", rotor_inertia="1e-4 kg*m^2")
+    assert r.data["dwell_load_given"] is False
+    assert any("gravity along the travel is already included" in w for w in r.warnings)

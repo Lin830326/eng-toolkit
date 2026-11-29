@@ -9,4 +9,4 @@ Use the `eng-circuit-sim` skill (and `eng-toolkit` for the unit and reporting ru
 
 $ARGUMENTS
 
-Ask for the missing values (source impedance, capacitors, load, supply range, device data) before running; write and check the netlist, measure corners and ripple on a settled window, hand-check one number, and say what the device model cannot show.
+Ask for the missing values (source impedance, capacitors, load, Vin range, output-ripple and efficiency targets, device data) before running; never invent part values; write and check the netlist, measure corners and ripple on a settled window, hand-check one number, and say what the device model cannot show.
