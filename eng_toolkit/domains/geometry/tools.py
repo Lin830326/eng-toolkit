@@ -42,6 +42,7 @@ PART_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 PART_FORMATS: tuple[str, ...] = ("step", "glb", "stl", "brep")  # the order the files are written in
 MAX_HOLES_IN_DATA = 50
 READBACK_TOLERANCE = 1e-6
+PICTURE_SECONDS = 120  # wall-clock budget of the make_part PNG; past it the picture is dropped with a warning
 AXIS_VECTORS: dict[str, tuple[float, float, float]] = {
     "+x": (1.0, 0.0, 0.0),
     "-x": (-1.0, 0.0, 0.0),
@@ -507,6 +508,32 @@ def _finding_dict(finding: dfm.Finding, per_mm: float, unit: str) -> dict[str, A
     }
 
 
+def _length_out(mm: float | None, per_mm: float, unit: str) -> dict[str, Any] | None:
+    return None if mm is None else {"value": float(f"{mm * per_mm:.12g}"), "unit": unit}
+
+
+def _axis_summary(rows: list[dict[str, Any]] | None, per_mm: float, unit: str) -> list[dict[str, Any]] | None:
+    """One row per spindle axis line (x, y, z) with the findings that depend on the axis; lengths in the output unit."""
+    if rows is None:
+        return None
+    return [{**row, "narrowest_slot": _length_out(row["narrowest_slot_mm"], per_mm, unit)} for row in rows]
+
+
+def _recommended(raw: dict[str, Any] | None, per_mm: float, unit: str) -> dict[str, Any] | None:
+    if raw is None:
+        return None
+    span = raw["corner_radius_range_mm"]
+    return {
+        "value": _length_out(raw["tool_radius_mm"], per_mm, unit),
+        "limited_by": raw["limited_by"],
+        "tool_radius_given": _length_out(raw["tool_radius_given_mm"], per_mm, unit),
+        "tool_fits_narrowest_slot": raw["tool_fits_narrowest_slot"],
+        "narrowest_slot": _length_out(raw["narrowest_slot_mm"], per_mm, unit),
+        "corner_radius_range": {"min": _length_out(span["min"], per_mm, unit), "max": _length_out(span["max"], per_mm, unit)},
+        "basis": raw["basis"],
+    }
+
+
 DFM_CONVENTIONS: dict[str, str] = {
     "face_ids": "same numbering as geometry_measure: valid for this file's bytes and this OpenCASCADE version only",
     "edge_ids": "1-based index of the edge in OpenCASCADE's edge-to-face map: valid for this file's bytes and this OpenCASCADE version only",
@@ -522,26 +549,29 @@ DFM_CONVENTIONS: dict[str, str] = {
     "severity": (
         "error = an exact rule is violated; warn = a heuristic rule is violated; info = a measured fact, no limit applied. "
         "Two heuristic findings are errors because every other sheet rule depends on them: sheet.thickness when no sheet "
-        "thickness exists, and sheet.thickness_uniform. Every other heuristic finding is a warn (or info)"
+        "thickness exists, and sheet.thickness_uniform. Every other heuristic finding is a warn (or info). cnc.internal_corner_radius "
+        "is info when the tool leaves less than the min_uncut_depth limit (a heuristic limit) in the corner"
+    ),
+    "internal_corner": (
+        "details of cnc.internal_corner_radius: uncut_depth_mm = material the tool leaves in the corner along its bisector (exact "
+        "geometry); radius_for_min_uncut_mm = the largest tool radius that leaves at most min_uncut_depth; slot_limit_radius_mm = half "
+        "the smaller gap in front of the two faces (one ray each, heuristic); max_fitting_radius_mm = the smaller of the two"
+    ),
+    "axis_summary": (
+        "cnc_milling: one row per spindle axis line (x, y, z; +x and -x give the same corners) with its error count; the corner "
+        "rule depends on the axis, the other rules do not. tool_axis 'all' lists the findings of the axis with the fewest errors"
     ),
 }
 
 CHECK_DFM_DESCRIPTION = (
-    "Design-for-manufacturing checks of a solid 3D CAD file (.step .stp .iges .igs .brep, millimetres) for one process: "
-    "'cnc_milling' (internal corner radius against the tool radius, thinnest wall, hole depth/diameter ratio, smallest hole, "
-    "planar faces no axis direction reaches) or 'sheet_metal' (uniform thickness, bend radius against thickness, hole-to-edge "
-    "distance). Other processes (turning, injection_molding, additive, ...) are not supported and are refused, not guessed. "
-    "Each finding has a rule id, severity (error, warn, info), the measured value and the limit, face and edge ids, a point "
-    "in model coordinates and whether the check is 'exact' or 'heuristic'; the result also counts findings by severity and "
-    "lists the checks that were NOT performed. 'limits' is an optional JSON object that overrides the defaults, e.g. "
-    '{"min_wall": "1 mm", "tool_radius": "1.5 mm"} for cnc_milling, where tool_radius is the end mill RADIUS, half its '
-    "diameter (a 3 mm end mill is '1.5 mm') (keys: " + ", ".join(dfm.LIMIT_DEFAULTS["cnc_milling"]) + "), or "
-    '{"min_bend_radius_ratio": 1.5} for sheet_metal (keys: ' + ", ".join(dfm.LIMIT_DEFAULTS["sheet_metal"]) + "). "
-    "The defaults are the toolkit's own rules of thumb, not a standard; a bad limit is refused at its own key "
-    "(details.param '/limits/<key>'). A file that is not made of closed solids only (a shell, a solid whose shell is open, "
-    "loose faces beside a solid) is refused (geometry.not_a_solid). "
-    "max_seconds is a wall-clock budget (default 120, 1 to 600 seconds). On expiry, returns "
-    "geometry.time_budget_exceeded at the next check. An OpenCASCADE call already running cannot be interrupted. "
+    "DFM checks of a solid 3D CAD file (.step .stp .iges .igs .brep, mm) for 'cnc_milling' (corner radius, thinnest wall, "
+    "hole depth/diameter, smallest hole, tool access) or 'sheet_metal' (thickness, bend radius, hole-to-edge); other "
+    "processes are refused. Findings: rule, severity (error, warn, info), measured value and limit, face/edge ids, a point, "
+    "'exact' or 'heuristic'; also what was NOT performed. The corner verdict depends on the spindle axis: tool_axis 'all' "
+    "compares x, y, z (data.axis_summary); data.recommended_tool_radius fits the narrowest slot. limits: JSON, e.g. "
+    '{"min_wall": "1 mm", "tool_radius": "1.5 mm"}, tool_radius is the end mill RADIUS (a 3 mm end mill is \'1.5 mm\'); keys: '
+    + ", ".join(dfm.LIMIT_DEFAULTS["cnc_milling"]) + ". Defaults: rules of thumb. max_seconds is a wall-clock budget "
+    "(default 120); a running OpenCASCADE call cannot be interrupted. "
     f"Needs the optional cad engine ({install_hint('cadquery-ocp-novtk')})."
 )
 
@@ -563,7 +593,7 @@ def check_dfm(
     ] = "",
     tool_axis: Annotated[
         str,
-        Field(description="cnc_milling: spindle axis, one of +x -x +y -y +z -z; give the shop's setup. Empty = +z, with a warning"),
+        Field(description="cnc_milling: spindle axis +x -x +y -y +z -z, or 'all' (compare x, y, z). Give the shop's setup; empty = +z, with a warning"),
     ] = "",
     max_findings: Annotated[
         int, Field(description="Findings listed in data, 1 to 500. The summary counts and dfm_findings.json cover all of them")
@@ -597,8 +627,9 @@ def check_dfm(
         unit_obj, unit, per_mm = _numeric.output_scale(output_unit)
         axis_defaulted = not tool_axis.strip()
         axis_name = tool_axis.strip().lower() or dfm.DEFAULT_TOOL_AXIS
-        if axis_name not in dfm.AXES:
-            raise _invalid_param("tool_axis", f"{tool_axis!r} is not one of {list(dfm.AXES)}", allowed=list(dfm.AXES))
+        if axis_name not in dfm.AXES and axis_name not in dfm.ALL_AXES:
+            allowed = [*dfm.AXES, *dfm.ALL_AXES]
+            raise _invalid_param("tool_axis", f"{tool_axis!r} is not one of {allowed}", allowed=allowed)
         if not 1 <= max_findings <= MAX_INVENTORY_LIMIT:
             raise _invalid_param("max_findings", f"must be between 1 and {MAX_INVENTORY_LIMIT}, got {max_findings}")
         limit_mm = dfm.parse_limits(name, limits)
@@ -636,6 +667,7 @@ def check_dfm(
         tool_axis_defaulted = axis_defaulted and name == "cnc_milling"
         if tool_axis_defaulted:
             warnings.append(dfm.TOOL_AXIS_DEFAULTED_WARNING)
+        resolved_axis = report.tool_axis if name == "cnc_milling" else None
         if solid.solids > 1:
             warnings.append(
                 f"The file holds {solid.solids} solids: they are checked together as one body, so a wall between two separate "
@@ -675,6 +707,14 @@ def check_dfm(
                 "meaning": description,
             }
         summary = dfm.summarise(ordered, counts, by_rule)
+        min_error_axis = None
+        if report.axis_summary:
+            order = {row["axis"]: i for i, row in enumerate(report.axis_summary)}
+            best = min(report.axis_summary, key=lambda row: (row["errors_total"], order[row["axis"]]))
+            min_error_axis = {"axis": best["axis"], "tool_axes": best["tool_axes"], "errors_total": best["errors_total"]}
+            if len({row["errors_total"] for row in report.axis_summary}) > 1:
+                per_axis = ", ".join(f"{row['axis']} {row['errors_total']}" for row in report.axis_summary)
+                summary["headline"] += f"; verdict depends on the setup axis (errors per axis line: {per_axis})"
         measurements = dict(report.measurements)
         artifact = job.write_json(
             "dfm_findings.json",
@@ -701,8 +741,12 @@ def check_dfm(
         data: dict[str, Any] = {
             "process": name,
             "supported_processes": list(dfm.PROCESSES),
-            "tool_axis": axis_name if name == "cnc_milling" else None,
+            "tool_axis": resolved_axis,
+            "tool_axis_requested": axis_name if name == "cnc_milling" else None,
             "tool_axis_defaulted": tool_axis_defaulted,
+            "axis_summary": _axis_summary(report.axis_summary, per_mm, unit),
+            "min_error_axis": min_error_axis,
+            "recommended_tool_radius": _recommended(report.recommended, per_mm, unit),
             "solids": solid.solids,
             "faces_total": len(inv.faces),
             "holes_total": len(inv.holes),
@@ -762,7 +806,7 @@ def _part_formats(formats: str) -> list[str]:
 def make_part(
     spec: Annotated[
         str,
-        Field(description="Part spec as a JSON string, at most 64 kB: {params, features}. The grammar and an example are in the tool description"),
+        Field(description="Part spec as JSON, at most 64 kB: {params, features}; grammar and example in the tool description. Bends: radius + turn, not via"),
     ],
     name: Annotated[str, Field(description="Product name in the STEP file and stem of the output files: 1 to 64 letters, digits, '_' or '-'")] = "part",
     formats: Annotated[
@@ -775,6 +819,11 @@ def make_part(
         str, Field(description="Optional material density with unit, e.g. '2700 kg/m^3'; adds 'mass'. Empty = no mass")
     ] = "",
     output_unit: Annotated[str, Field(description="Length unit of the results, e.g. 'mm', 'cm', 'inch'")] = "mm",
+    preview: Annotated[
+        str,
+        Field(description="'iso' (default): also write a PNG picture of the part, isometric; 'png': plus front, top, right views; 'none'"),
+    ] = "iso",
+    inline_image: Annotated[bool, Field(description=INLINE_IMAGE_DESCRIPTION)] = True,
 ) -> ToolResult:
     inputs = {
         "spec": spec,
@@ -783,6 +832,7 @@ def make_part(
         "mesh_deflection": mesh_deflection,
         "density": density,
         "output_unit": output_unit,
+        "preview": preview,
     }
 
     def compute(job: JobHandle) -> Computed:
@@ -792,6 +842,7 @@ def make_part(
         if not PART_NAME.fullmatch(name):
             raise _invalid_param("name", f"{name!r} must be 1 to 64 ASCII letters, digits, '_' or '-'", pattern=PART_NAME.pattern)
         wanted = _part_formats(formats)
+        preview_mode = viewer.parse_preview(preview)
 
         def open_model(raw: str, pointer: str) -> tuple[Path, str]:
             opened = job.input_file(raw, param=pointer, extensions=brep.SOLID_EXTENSIONS)
@@ -836,6 +887,17 @@ def make_part(
                 target = Path(scratch) / "part.brep"
                 brep.write_brep(built.solid, target)
                 artifacts.append(job.write_bytes(f"{name}.brep", target.read_bytes(), fmt="brep"))
+            picture = viewer.part_picture(
+                job,
+                built.solid,
+                stem=name,
+                source_name=f"{name}.step",
+                preview=preview_mode,
+                deflection_mm=deflection_mm,
+                deadline=dfm.Deadline(PICTURE_SECONDS),
+            )
+            if picture is not None and picture.artifact is not None:
+                artifacts.append(picture.artifact)
 
         def length(mm: float) -> QuantityOut:
             return QuantityOut(quantity=float(f"{mm * per_mm:.12g}"), unit=unit)
@@ -851,6 +913,11 @@ def make_part(
             values["mass"] = QuantityOut(quantity=_numeric.mass_kg(density_kg_m3, volume_mm3), unit="kilogram")
 
         warnings = list(built.warnings)
+        if picture is not None:
+            warnings.extend(picture.warnings)
+        upright = viewer.orientation_warning([hi - lo for lo, hi in zip(props.bbox_min_mm, props.bbox_max_mm)])
+        if upright:
+            warnings.append(upright)
         callouts = {h.feature: h for h in built.holes if h.thread or h.fit}
         if callouts:
             shown = "; ".join(
@@ -886,6 +953,7 @@ def make_part(
         }
         if mesh_info is not None:
             data["mesh"] = mesh_info
+        data["preview"] = None if picture is None else picture.data
         return Computed(values=values, primary="volume", warnings=warnings, data=data, artifacts=artifacts)
 
     return run_tool(
@@ -950,12 +1018,12 @@ def convert(
 
 VIEW_DESCRIPTION = (
     "Write a solid 3D CAD file (.step .stp .iges .igs .brep, mm) as a coloured GLB for 3D viewers and, by default, a PNG picture "
-    "of the same colours (isometric plus front, top, right views, legend, size in mm), also an image in the reply: hand over the PNG first. GLB: one "
-    "material per colour, each primitive's extras list its face ids (F<n>, as in geometry_measure); B-rep "
-    "edges as lines if show_edges. color_by: 'none' (grey), 'face_kind' (plane, cylinder, cone, sphere, torus, bspline, other), "
-    "'dfm' (worst geometry_check_dfm finding per face: error red, warn orange, info blue; process, tool_axis, limits as there) or "
-    "'highlight' (faces in highlight, 'F3,F7', or named groups with a colour each: 'bends: F5,F12; holes: F3-F4'). GLB is metres, "
-    "+Y up. 'focus': close-up panel of faces; 'dfm' rings mark findings. Also writes view.json. Returns "
+    "of the same colours (isometric plus front, top, right views, legend, size in mm), also an image in the reply: hand over the "
+    "PNG first. GLB: one material per colour, each primitive's extras list its face ids (F<n>, as in geometry_measure); B-rep "
+    "edges as lines if show_edges. color_by: 'none' (grey), 'face_kind' (plane, cylinder, cone, ...), 'dfm' (worst "
+    "geometry_check_dfm finding per face: error red, warn orange, info blue; process, tool_axis, limits as there) or 'highlight' "
+    "(faces in highlight, 'F3,F7', or named groups with a colour each: 'bends: F5,F12; holes: F3-F4'). GLB is metres, +Y up. "
+    "'focus': close-up panel of faces, a finding 'D2' or 'worst'; 'dfm' rings mark findings. Also writes view.json. Returns "
     "triangle_count, face_count, highlighted_face_count, finding_count. Shells, loose faces, .stl refused. "
     f"Needs the optional cad engine ({install_hint('cadquery-ocp-novtk')})."
 )
@@ -971,7 +1039,7 @@ def view(
     ] = "",
     process: Annotated[str, Field(description="color_by 'dfm' only: 'cnc_milling' or 'sheet_metal', as in geometry_check_dfm")] = "cnc_milling",
     tool_axis: Annotated[
-        str, Field(description="color_by 'dfm', cnc_milling: spindle axis, one of +x -x +y -y +z -z. Empty = +z, with a warning")
+        str, Field(description="color_by 'dfm', cnc_milling: spindle axis +x -x +y -y +z -z, or 'all' (the axis with fewest errors). Empty = +z, with a warning")
     ] = "",
     limits: Annotated[
         str, Field(description='color_by \'dfm\' only: JSON limits as in geometry_check_dfm, e.g. {"min_wall": "1 mm"}. Empty = defaults')
@@ -990,7 +1058,7 @@ def view(
     ] = "png",
     focus: Annotated[
         str,
-        Field(description="Close-up panel in the PNG on these faces: 'F3,F7' (F14-F19), a highlight group name, or a DFM finding 'D2'. Empty = none"),
+        Field(description="Close-up panel in the PNG on faces 'F3,F7' (F14-F19), a highlight group name, a DFM finding 'D2', or 'worst' (dfm). Empty = none"),
     ] = "",
     inline_image: Annotated[bool, Field(description=INLINE_IMAGE_DESCRIPTION)] = True,
 ) -> ToolResult:

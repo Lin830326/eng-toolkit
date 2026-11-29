@@ -43,6 +43,8 @@ AXES: dict[str, tuple[float, float, float]] = {
     "+z": (0.0, 0.0, 1.0),
     "-z": (0.0, 0.0, -1.0),
 }
+AXIS_LINES: dict[str, str] = {"z": "+z", "x": "+x", "y": "+y"}  # spindle axis line -> its +direction; the order breaks ties
+ALL_AXES: tuple[str, ...] = ("all", "auto")  # tool_axis values that check the three axis lines and compare them
 TOLERANCE_MM = 1e-6  # lengths closer than this are equal: used for limit comparisons
 PARALLEL = 1e-6  # |sin| of the angle below which two directions count as parallel
 FULL_TURN = 2.0 * math.pi - 1e-6
@@ -84,6 +86,12 @@ LIMIT_DEFAULTS: dict[str, dict[str, tuple[str, Any, str]]] = {
         "min_hole_diameter": ("length", "1 mm", "smallest hole diameter"),
         "min_access_directions": ("count", 1, "planar faces reachable from fewer of the six axis directions are reported (heuristic)"),
         "near_tangent_deg": NEAR_TANGENT,
+        "min_uncut_depth": (
+            "length",
+            "0.1 mm",
+            "heuristic: an internal corner along the tool axis in which the end mill leaves less than this much material (measured "
+            "from the corner along its bisector) is reported as info, not error",
+        ),
     },
     "sheet_metal": {
         "max_thickness": ("length", "10 mm", "largest sheet thickness searched for"),
@@ -173,6 +181,9 @@ class Report:
     checked: list[str]
     not_performed: list[str]
     warnings: list[str]
+    tool_axis: str | None = None  # cnc_milling: the axis the findings are for (the axis with the fewest errors for tool_axis 'all')
+    axis_summary: list[dict[str, Any]] | None = None  # cnc_milling: one row per axis line (x, y, z), in mm
+    recommended: dict[str, Any] | None = None  # cnc_milling: recommended tool radius and the corner radius range to draw, in mm
 
 
 def _bad(message: str, **details: Any) -> ToolFailure:
@@ -346,6 +357,151 @@ def uncut_depth_mm(material_angle_deg: float, tool_radius_mm: float) -> float:
     return float(f"{tool_radius_mm * (1.0 / math.sin(half_air) - 1.0):.9g}")
 
 
+MIN_AIR_DEG = 10.0  # a fillet whose faces leave less air than this is a slit: no uncut depth is quoted for it
+
+
+def _uncut_factor(material_angle_deg: float) -> float:
+    """Uncut depth per unit of tool radius: 1 / sin(a / 2) - 1 with a = 360 - material angle, the angle of the air."""
+    half_air = math.radians(min(180.0, max(1e-6, 360.0 - material_angle_deg))) / 2.0
+    return 1.0 / math.sin(half_air) - 1.0
+
+
+def fillet_uncut_depth_mm(span_deg: float, fillet_radius_mm: float, tool_radius_mm: float) -> float | None:
+    """Material a round tool of ``tool_radius_mm`` leaves in a concave fillet of ``fillet_radius_mm`` that turns the faces by
+    ``span_deg``: (r - R) (1 / cos(span / 2) - 1), the sharp-corner depth of the radius the fillet does not take up; 0 when the
+    tool is not larger than the fillet.  None when the faces leave less than :data:`MIN_AIR_DEG` of air (the tool hardly enters)."""
+    if tool_radius_mm <= fillet_radius_mm:
+        return 0.0
+    if 180.0 - span_deg < MIN_AIR_DEG:
+        return None
+    return float(f"{(tool_radius_mm - fillet_radius_mm) * _uncut_factor(180.0 + span_deg):.9g}")
+
+
+@dataclass
+class _Corners:
+    findings: list[Finding]
+    sharp: int = 0
+    fillets: int = 0
+    near_tangent: int = 0
+    narrowest: Any = None  # brep.FaceAccess: the slot wall with the least clearance for this axis
+
+    def count(self, severity: str) -> int:
+        return sum(1 for f in self.findings if f.severity == severity)
+
+
+def _slot_limit_mm(face_ids, clearance: dict[int, float | None]) -> float | None:
+    """Half the smaller gap in front of the faces that meet at a corner (one ray along each face normal, heuristic): no end mill
+    or fillet radius above it fits that slot.  None when neither face has a measured gap (open to the outside)."""
+    gaps = [clearance[i] for i in face_ids if clearance.get(i) is not None]
+    return min(gaps) / 2.0 if gaps else None
+
+
+def _internal_corners(
+    edges, cylinders, in_holes: set[int], access, limits: dict[str, float], axis: tuple[float, float, float],
+    *, deadline: Callable[[str], None] | None = None,
+) -> _Corners:
+    """The ``cnc.internal_corner_radius`` findings for one spindle axis line: concave straight edges and concave cylinders
+    parallel to it.  Everything comes from facts computed once for the part (edges, cylinders, one gap ray per planar face), so
+    comparing the three axis lines costs one pass over the edges each.
+
+    A corner in which the tool leaves less than ``min_uncut_depth`` is ``info``.  Each finding has ``uncut_depth_mm``, the
+    radius of the largest end mill that leaves at most ``min_uncut_depth`` (``radius_for_min_uncut_mm``), the radius the slot
+    holds (``slot_limit_radius_mm``) and the smaller of the two as ``max_fitting_radius_mm``."""
+    tool_radius = limits["tool_radius"]
+    min_uncut = limits["min_uncut_depth"]
+    slot_walls = {
+        a.face_id: a.clearance_mm
+        for a in access
+        if a.normal is not None and abs(float(np.dot(a.normal, axis))) < SLOT_WALL_SIN
+    }
+    out = _Corners([], narrowest=min(
+        (a for a in access if a.clearance_mm is not None and a.face_id in slot_walls), key=lambda a: (a.clearance_mm, a.face_id), default=None
+    ))
+    for edge in edges:
+        if deadline is not None:
+            deadline("rules")
+        if edge.convexity == "concave" and edge.kind == "line" and _parallel(edge.direction, axis):
+            if near_tangent_edge(edge, limits["near_tangent_deg"]):
+                out.near_tangent += 1
+                continue
+            out.sharp += 1
+            uncut = uncut_depth_mm(edge.material_angle_deg, tool_radius)
+            slot_limit = _slot_limit_mm(edge.face_ids, slot_walls)
+            for_uncut = float(f"{min_uncut / _uncut_factor(edge.material_angle_deg):.9g}")
+            fits = for_uncut if slot_limit is None else min(for_uncut, slot_limit)
+            minor = uncut < min_uncut - TOLERANCE_MM
+            out.findings.append(
+                Finding(
+                    rule="cnc.internal_corner_radius",
+                    severity="info" if minor else "error",
+                    exact=True,
+                    message=(
+                        f"Sharp internal corner along the tool axis (radius 0, faces turning by "
+                        f"{edge.material_angle_deg - 180.0:.3g} degrees): an end mill of radius {tool_radius:g} mm "
+                        f"cannot cut it square and leaves {uncut:.3g} mm of material in it"
+                        + (f", less than min_uncut_depth {min_uncut:g} mm" if minor else "")
+                    ),
+                    measured=0.0,
+                    limit=tool_radius,
+                    test="corner radius >= tool_radius, or uncut_depth_mm < min_uncut_depth",
+                    face_ids=list(edge.face_ids),
+                    edge_ids=[edge.id],
+                    location_mm=edge.midpoint_mm,
+                    basis=(
+                        "concave straight edge between two faces, parallel to the tool axis (exact B-rep topology); the uncut "
+                        "depth is exact geometry, min_uncut_depth is a heuristic limit; the slot limit is one ray per face (heuristic)"
+                    ),
+                    extra={
+                        "material_angle_deg": edge.material_angle_deg,
+                        "edge_length_mm": edge.length_mm,
+                        "uncut_depth_mm": uncut,
+                        "radius_for_min_uncut_mm": for_uncut,
+                        "slot_limit_radius_mm": slot_limit,
+                        "max_fitting_radius_mm": fits,
+                    },
+                )
+            )
+    for cyl in cylinders:
+        if deadline is not None:
+            deadline("rules")
+        if cyl.sense != "concave" or cyl.face_id in in_holes or cyl.span_rad >= FULL_TURN or not _parallel(cyl.axis, axis):
+            continue
+        out.fillets += 1
+        if _less(cyl.radius_mm, tool_radius):
+            span_deg = math.degrees(cyl.span_rad)
+            uncut = fillet_uncut_depth_mm(span_deg, cyl.radius_mm, tool_radius)
+            factor = _uncut_factor(180.0 + span_deg) if 180.0 - span_deg >= MIN_AIR_DEG else None
+            for_uncut = None if factor is None else float(f"{cyl.radius_mm + min_uncut / factor:.9g}")
+            minor = uncut is not None and uncut < min_uncut - TOLERANCE_MM
+            out.findings.append(
+                Finding(
+                    rule="cnc.internal_corner_radius",
+                    severity="info" if minor else "error",
+                    exact=True,
+                    message=(
+                        f"Internal corner radius {cyl.radius_mm:g} mm is smaller than the tool radius {tool_radius:g} mm"
+                        + (f"; the tool leaves {uncut:.3g} mm of material, less than min_uncut_depth {min_uncut:g} mm" if minor else "")
+                    ),
+                    measured=cyl.radius_mm,
+                    limit=tool_radius,
+                    test="corner radius >= tool_radius, or uncut_depth_mm < min_uncut_depth",
+                    face_ids=[cyl.face_id],
+                    location_mm=cyl.mid_point_mm,
+                    basis=(
+                        "concave cylinder face with its axis parallel to the tool axis (exact radius); the uncut depth is exact "
+                        "geometry, min_uncut_depth is a heuristic limit"
+                    ),
+                    extra={
+                        "span_deg": span_deg,
+                        "uncut_depth_mm": uncut,
+                        "radius_for_min_uncut_mm": for_uncut,
+                        "max_fitting_radius_mm": for_uncut,
+                    },
+                )
+            )
+    return out
+
+
 def _geometric_less(measured: float, limit: float, scale: float, tolerance_mm: float | None = None) -> bool:
     """``measured`` below ``limit`` by more than the geometric tolerance of ``scale`` (:func:`brep.coaxial_tolerance_mm`,
     or ``tolerance_mm`` when a bend was paired by the relaxed rule): a bend radius drawn through rounded points
@@ -360,70 +516,33 @@ def check_cnc_milling(
     solid: brep.Solid, inv: brep.Inventory, limits: dict[str, float], tool_axis: str,
     *, deadline: Callable[[str], None] | None = None,
 ) -> Report:
-    axis = AXES[tool_axis]
+    """``tool_axis`` is one of :data:`AXES`, or one of :data:`ALL_AXES`: the three axis lines are then compared and the findings
+    are those of the axis with the fewest errors (ties: z, x, y)."""
+    compare_all = tool_axis in ALL_AXES
     findings: list[Finding] = []
     warnings: list[str] = []
     tool_radius = limits["tool_radius"]
 
-    # internal corners: sharp concave edges parallel to the tool axis, and concave cylinder fillets around it
+    # tool access first: its gaps in front of slot walls give each internal corner the radius its slot holds
     edges = brep.edge_facts(solid, deadline=deadline)
     cylinders = brep.cylinder_facts(solid, inv, deadline=deadline)
     in_holes = _hole_face_ids(inv)
-    sharp = fillets = near_tangent = 0
-    for edge in edges:
-        if deadline is not None:
-            deadline("rules")
-        if edge.convexity == "concave" and edge.kind == "line" and _parallel(edge.direction, axis):
-            if near_tangent_edge(edge, limits["near_tangent_deg"]):
-                near_tangent += 1
-                continue
-            sharp += 1
-            findings.append(
-                Finding(
-                    rule="cnc.internal_corner_radius",
-                    severity="error",
-                    exact=True,
-                    message=(
-                        f"Sharp internal corner along the tool axis (radius 0, faces turning by "
-                        f"{edge.material_angle_deg - 180.0:.3g} degrees): an end mill of radius {tool_radius:g} mm "
-                        f"cannot cut it square and leaves {uncut_depth_mm(edge.material_angle_deg, tool_radius):.3g} mm of material in it"
-                    ),
-                    measured=0.0,
-                    limit=tool_radius,
-                    test="corner radius >= tool_radius",
-                    face_ids=list(edge.face_ids),
-                    edge_ids=[edge.id],
-                    location_mm=edge.midpoint_mm,
-                    basis="concave straight edge between two faces, parallel to the tool axis (exact B-rep topology)",
-                    extra={
-                        "material_angle_deg": edge.material_angle_deg,
-                        "edge_length_mm": edge.length_mm,
-                        "uncut_depth_mm": uncut_depth_mm(edge.material_angle_deg, tool_radius),
-                    },
-                )
-            )
-    for cyl in cylinders:
-        if deadline is not None:
-            deadline("rules")
-        if cyl.sense != "concave" or cyl.face_id in in_holes or cyl.span_rad >= FULL_TURN or not _parallel(cyl.axis, axis):
-            continue
-        fillets += 1
-        if _less(cyl.radius_mm, tool_radius):
-            findings.append(
-                Finding(
-                    rule="cnc.internal_corner_radius",
-                    severity="error",
-                    exact=True,
-                    message=f"Internal corner radius {cyl.radius_mm:g} mm is smaller than the tool radius {tool_radius:g} mm",
-                    measured=cyl.radius_mm,
-                    limit=tool_radius,
-                    test="corner radius >= tool_radius",
-                    face_ids=[cyl.face_id],
-                    location_mm=cyl.mid_point_mm,
-                    basis="concave cylinder face with its axis parallel to the tool axis (exact radius)",
-                    extra={"span_deg": math.degrees(cyl.span_rad)},
-                )
-            )
+    access = brep.face_access(solid, inv, AXES, deadline=deadline)
+
+    # internal corners: sharp concave edges parallel to the tool axis, and concave cylinder fillets around it; the facts are
+    # shared, so every axis line is evaluated
+    by_line = {
+        line: _internal_corners(edges, cylinders, in_holes, access, limits, AXES[plus], deadline=deadline)
+        for line, plus in AXIS_LINES.items()
+    }
+    if compare_all:
+        line = min(AXIS_LINES, key=lambda k: (by_line[k].count("error"), list(AXIS_LINES).index(k)))
+        tool_axis = AXIS_LINES[line]
+    else:
+        line = next(k for k, plus in AXIS_LINES.items() if plus[1] == tool_axis[1])
+    chosen = by_line[line]
+    findings.extend(chosen.findings)
+    sharp, fillets, near_tangent = chosen.sharp, chosen.fillets, chosen.near_tangent
 
     # holes
     for hole in inv.holes:
@@ -562,13 +681,8 @@ def check_cnc_milling(
             f"triangle: {listed}{' ...' if len(rays.faces_without_samples) > 20 else ''}); walls behind them were not measured"
         )
 
-    # tool access
-    access = brep.face_access(solid, inv, AXES, deadline=deadline)
-    slot_walls = [
-        a for a in access
-        if a.clearance_mm is not None and a.normal is not None and abs(float(np.dot(a.normal, axis))) < SLOT_WALL_SIN
-    ]
-    narrowest = min(slot_walls, key=lambda a: (a.clearance_mm, a.face_id), default=None)
+    # tool access (computed above): the narrowest gap in front of a wall along the tool axis
+    narrowest = chosen.narrowest
     if narrowest is not None and 2.0 * tool_radius > narrowest.clearance_mm + TOLERANCE_MM:
         warnings.append(
             f"tool_radius {tool_radius:g} mm is a {2.0 * tool_radius:g} mm diameter end mill, wider than the narrowest gap "
@@ -615,14 +729,69 @@ def check_cnc_milling(
     }
     checked = [
         "cnc.internal_corner_radius: concave straight edges and concave cylinders parallel to the tool axis; concave edges "
-        f"whose faces turn by less than near_tangent_deg ({limits['near_tangent_deg']:g} degrees) are near-tangent and skipped",
+        f"whose faces turn by less than near_tangent_deg ({limits['near_tangent_deg']:g} degrees) are near-tangent and skipped; "
+        f"a corner in which the tool leaves less than min_uncut_depth ({limits['min_uncut_depth']:g} mm) is info",
         "cnc.min_wall: parallel planar faces and coaxial cylinders with material between them (exact), and every other face "
         "by rays along its inward normal from up to 12 sample points, refined to the exact closest distance where it is "
         "normal to both faces",
         "cnc.hole_depth_ratio and cnc.min_hole_diameter: every detected round hole",
         "cnc.tool_access: planar faces, one sample point, six axis directions (heuristic)",
     ]
-    return Report(findings, measurements, checked, list(NOT_PERFORMED["cnc_milling"]), warnings)
+
+    # the verdict per axis line: the corner rule is the only rule that depends on the spindle axis (and the gap in front of walls)
+    other_errors = sum(1 for f in findings if f.severity == "error" and f.rule != "cnc.internal_corner_radius")
+    summary_rows = []
+    for key, plus in AXIS_LINES.items():
+        corners = by_line[key]
+        gap = corners.narrowest
+        summary_rows.append(
+            {
+                "axis": key,
+                "tool_axes": [plus, "-" + plus[1]],
+                "internal_corner_errors": corners.count("error"),
+                "internal_corner_info": corners.count("info"),
+                "sharp_corners": corners.sharp,
+                "fillets_checked": corners.fillets,
+                "errors_total": corners.count("error") + other_errors,
+                "narrowest_slot_mm": None if gap is None else gap.clearance_mm,
+                "chosen": key == line,
+            }
+        )
+    totals = {row["axis"]: row["errors_total"] for row in summary_rows}
+    differs = len(set(totals.values())) > 1
+    per_axis = ", ".join(f"{k} {totals[k]}" for k in AXIS_LINES)
+    best = min(AXIS_LINES, key=lambda k: (totals[k], list(AXIS_LINES).index(k)))
+    if differs and compare_all:
+        warnings.append(
+            f"verdict depends on the setup axis: errors per axis line: {per_axis}. The findings listed are those of {tool_axis}, the "
+            f"axis with the fewest errors (data.axis_summary); the shop's setup decides which verdict applies"
+        )
+    elif differs:
+        warnings.append(
+            f"verdict depends on the setup axis: counts per axis: {per_axis} (errors). This run used {tool_axis}; the axis line with "
+            f"the fewest errors is {best}. Ask the shop which end it cuts from, or pass tool_axis 'all' (data.axis_summary)"
+        )
+    # recommended tool radius: the given radius, or half the narrowest slot when the tool does not fit it
+    slot_half = None if narrowest is None else narrowest.clearance_mm / 2.0
+    fits = slot_half is None or tool_radius <= slot_half + TOLERANCE_MM
+    recommended_radius = tool_radius if fits else slot_half
+    recommended = {
+        "tool_radius_mm": recommended_radius,
+        "limited_by": "tool_radius" if fits else "narrowest_slot",
+        "tool_radius_given_mm": tool_radius,
+        "tool_fits_narrowest_slot": fits,
+        "narrowest_slot_mm": None if narrowest is None else narrowest.clearance_mm,
+        "corner_radius_range_mm": {"min": recommended_radius, "max": slot_half},
+        "basis": (
+            "heuristic: min(tool_radius, half the narrowest gap in front of a wall along the tool axis); a corner is drawn with a "
+            "radius of at least the tool radius and at most half that gap (null: no gap was measured); the gap is one ray along "
+            "the face normal per planar face"
+        ),
+    }
+    return Report(
+        findings, measurements, checked, list(NOT_PERFORMED["cnc_milling"]), warnings,
+        tool_axis=tool_axis, axis_summary=summary_rows, recommended=recommended,
+    )
 
 
 # --------------------------------------------------------------------------- sheet_metal
