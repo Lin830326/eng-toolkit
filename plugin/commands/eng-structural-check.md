@@ -9,4 +9,4 @@ Use the `eng-structural-check` skill (and `eng-toolkit` for the unit and reporti
 
 $ARGUMENTS
 
-If key inputs are missing (supports, load direction, material, allowable stress or limit), ask for them first; otherwise run the analysis, hand-check one number (for a truss also the summed joint loads against your hand total), and give the report in the user's language.
+If key inputs are missing (supports, load direction, material, allowable stress or limit), ask for them first; otherwise run the analysis, hand-check one number (for a truss also both summed joint loads, `data.applied_total_fx` and `fy`, against your hand totals), and give the report in the user's language. If the description of a load conflicts with the physics (wind or snow on a slope "acts vertically"), say so, show both versions' reactions and ask which is meant; ask for the material before any FEM run; a FEM picture needs the `eng-3d-view` skill too; answer a yes/no question in the first sentence.

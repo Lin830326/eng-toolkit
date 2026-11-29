@@ -385,6 +385,44 @@ def equilibrium(xy, forces):
     return np.array([sum(nodal[:,0]),sum(nodal[:,1]),sum(nodal[:,2]+coords[:,0]*nodal[:,1]-coords[:,1]*nodal[:,0])])
 
 
+def _sloping(delta):
+    """True when a bar direction is neither horizontal nor vertical (both components above 0.1 % of its length)."""
+    big = max(abs(delta[0]),abs(delta[1]))
+    return abs(delta[0]) > 1e-3*big and abs(delta[1]) > 1e-3*big
+
+
+def sloped_load_warning(ids, xy, bars, names, loaded_nodes, loaded_bars, fx_zero, fy_zero, remedy):
+    """Warning text when every load lacks one global component although the loaded places lie on sloping members, else ``None``.
+
+    ``bars`` are ``(i, j)`` node index pairs with ``names``; ``loaded_nodes`` the node indices with a nonzero joint load; ``loaded_bars`` the
+    bar indices that carry a distributed or point load.  A pressure on a sloping surface (wind, snow) acts normal to it and has both
+    components, so a load list in which one component is zero everywhere, on sloping members, is usually a vertical simplification.
+    A loaded joint counts when two or more sloping members meet there and none is parallel to the zero axis (a roof chord, an apex), so a
+    bracket tip or a flat chord stays quiet.
+    """
+    if fx_zero == fy_zero:
+        return None
+    axis = 0 if fx_zero else 1
+    sloped, parallel = {},set()
+    for i,j in bars:
+        delta = xy[j,:2]-xy[i,:2]
+        for node in (i,j):
+            if _sloping(delta):
+                sloped[node] = sloped.get(node,0)+1
+            elif abs(delta[1-axis]) <= 1e-3*max(abs(delta[0]),abs(delta[1])):
+                parallel.add(node)
+    joints = [ids[i] for i in sorted(loaded_nodes) if sloped.get(i,0) >= 2 and i not in parallel]
+    members = [names[k] for k in sorted(loaded_bars) if _sloping(xy[bars[k][1],:2]-xy[bars[k][0],:2])]
+    if not joints and not members:
+        return None
+    places = ([f"joint{'s' if len(joints) > 1 else ''} {', '.join(joints[:6])}"] if joints else [])+([f"member{'s' if len(members) > 1 else ''} {', '.join(members[:6])}"] if members else [])
+    missing = "horizontal" if axis == 0 else "vertical"
+    return (f"No {missing} load: every applied load has a zero {missing} component, but {' and '.join(places)} lie on a sloping line. "
+            f"{'Gravity has no horizontal part, but wind' if axis == 0 else 'Wind'}, snow on a slope and any pressure on a sloping surface act normal to it and have both components. "
+            f"If this load is such a pressure, resolve it normal to the surface (F*sin(slope) and F*cos(slope); {remedy}) and rerun; "
+            f"compare both applied totals with your hand totals.")
+
+
 def refine(model, subdivisions):
     node_count = len(model.ids)+(subdivisions-1)*len(model.members)
     private = sum(len(released_indices(m)) for m in model.members)
