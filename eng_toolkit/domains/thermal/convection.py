@@ -18,6 +18,9 @@ natural convection, Ra = g beta dT L^3 rho^2 Pr / mu^2
 * Churchill-Chu, vertical plate (all Ra):  Nu = {0.825 + 0.387 Ra^(1/6) / [1 + (0.492/Pr)^(9/16)]^(8/27)}^2
 * Churchill-Chu, vertical plate (laminar, Ra < 1e9):  Nu = 0.68 + 0.670 Ra^(1/4) / [1 + (0.492/Pr)^(9/16)]^(4/9)
 * Churchill-Chu, horizontal cylinder:  Nu = {0.60 + 0.387 Ra^(1/6) / [1 + (0.559/Pr)^(9/16)]^(8/27)}^2
+* McAdams, horizontal plate, L = A/P (natural_horizontal_plate, 'facing' = the way the hot side faces):
+  up: Nu = 0.54 Ra^(1/4) for 1e4 < Ra < 1e7, Nu = 0.15 Ra^(1/3) for 1e7 < Ra < 1e11; down: Nu = 0.27 Ra^(1/4) for 1e5 < Ra < 1e10
+* solve_surface_temperature: P = sum A_i (h_conv,i + h_rad)(Ts - Ta) solved for Ts (see _surface.py)
 * natural_channel, symmetric isothermal parallel vertical plates (a finned heatsink; Elenbaas 1942, Bar-Cohen & Rohsenow 1984):
   Nu_S = h S / k = [576 / Ra*^2 + 2.873 / Ra*^(1/2)]^(-1/2),  Ra* = Ra_S S / L,  Ra_S = g beta dT S^3 / (nu alpha),
   S the gap between the plates, L the length the fluid flows along.  Limits: Ra* -> 0 fully developed Nu = Ra*/24; Ra* large the
@@ -38,6 +41,7 @@ from eng_toolkit.domains.thermal._common import (
     DIM_BETA,
     DIM_CP,
     DIM_K,
+    DIM_POWER,
     GRAVITY,
     QuantityIn,
     UnitSystemIn,
@@ -53,6 +57,15 @@ from eng_toolkit.domains.thermal._common import (
 )
 from eng_toolkit.domains.thermal._common import unit_system as units_for
 from eng_toolkit.domains.thermal._server import ENGINE, server
+from eng_toolkit.domains.thermal._surface import (
+    FACINGS,
+    Fluid,
+    horizontal_plate_nusselt,
+    parse_faces,
+    radiation_coefficient,
+    rectangle_characteristic_length,
+    solve_surface_balance,
+)
 from eng_toolkit.runner import Computed, JobHandle, run_tool
 from eng_toolkit.units import UnitsError
 
@@ -68,6 +81,7 @@ CORRELATIONS = (
     "natural_vertical_plate",
     "natural_vertical_plate_laminar",
     "natural_horizontal_cylinder",
+    "natural_horizontal_plate",
     "natural_channel",
 )
 NATURAL = {c for c in CORRELATIONS if c.startswith("natural")}
@@ -110,31 +124,115 @@ def elenbaas_channel_nusselt(ra_star: float) -> float:
 CHANNEL_OPTIMUM_FACTOR = 2.714  # S_opt = 2.714 L / Ra_L^(1/4)
 CHANNEL_OPTIMUM_NUSSELT = 1.307  # Nu_S at S_opt (isothermal plates)
 CHANNEL_RA_STAR_RANGE = (0.1, 1e5)
+RADIATION_WARNING = "convection only: radiation not included: add thermal_radiation (emissivity of the surface)"
 
 
 def churchill_chu_cylinder(ra: float, pr: float) -> float:
     return (0.60 + 0.387 * ra ** (1.0 / 6.0) / (1.0 + (0.559 / pr) ** (9.0 / 16.0)) ** (8.0 / 27.0)) ** 2
 
 
+def solve_wall(
+    *, k: float, rho: float, mu: float, pr: float, units: dict[str, str], warnings: list[str], emissivity: float | None, power: str, faces: str,
+    ambient_temperature: str, surface_temperature: str, expansion_coefficient: str, property_temperature: str, velocity: str,
+) -> Computed:
+    """solve_surface_temperature: the wall temperature at which natural convection plus radiation to the ambient carry ``power``."""
+    if emissivity is None:
+        raise UnitsError("input.missing", "solve_surface_temperature needs 'emissivity' (0 < e <= 1; bare metal about 0.1, painted or anodised about 0.9): ask for the surface finish", {"param": "emissivity"})
+    if is_blank(ambient_temperature):
+        raise UnitsError("input.missing", "solve_surface_temperature needs 'ambient_temperature' (air and surroundings)", {"param": "ambient_temperature"})
+    if is_blank(power):
+        raise UnitsError("input.missing", "solve_surface_temperature needs 'power', the heat the faces must lose, e.g. '48 W'", {"param": "power"})
+    if is_blank(faces):
+        raise UnitsError("input.missing", "solve_surface_temperature needs 'faces', e.g. 'vertical, 60 mm, 0.0456 m^2; up, 220 mm x 160 mm'", {"param": "faces"})
+    ta = temperature(ambient_temperature, name="ambient_temperature")
+    p_w = positive_quantity(power, name="power", dimension=DIM_POWER, unit="W", lo=1e-6, hi=1e9)
+    face_list = parse_faces(faces)
+    if is_blank(expansion_coefficient):
+        beta = None
+        warnings.append("expansion_coefficient not given: ideal gas assumed, beta = 1/T_film at each trial wall temperature")
+    else:
+        beta = positive_quantity(expansion_coefficient, name="expansion_coefficient", dimension=DIM_BETA, unit="1/K", lo=1e-7, hi=1.0)
+    prop_t = None if is_blank(property_temperature) else temperature(property_temperature, name="property_temperature")
+    for given, label in ((surface_temperature, "surface_temperature"), (velocity, "velocity")):
+        if not is_blank(given):
+            warnings.append(f"'{label}' is not used with solve_surface_temperature (the wall temperature is the result) and was ignored")
+    fluid = Fluid(k, rho, mu, pr, beta)
+    res = solve_surface_balance(p_w, face_list, ta, fluid, emissivity, churchill_chu_plate)
+    ts = res["surface_temperature"]
+    t_film = 0.5 * (ts + ta)
+    d_t = ts - ta
+    area = sum(f.area for f in face_list)
+    q_conv, q_rad = res["heat_convection"], res["heat_radiation"]
+    h_conv_mean = q_conv / (area * d_t)
+    h_rad = res["h_radiation"]
+    if prop_t is None:
+        warnings.append(f"property_temperature not given: the fluid properties were used as supplied; the film temperature came out at {t_film - 273.15:.1f} degC, check that the properties belong near it")
+    elif abs(t_film - prop_t) > 10.0:
+        warnings.append(
+            f"the film temperature {t_film - 273.15:.1f} degC differs from property_temperature by {abs(t_film - prop_t):.1f} K (more than 10 K): "
+            "take the fluid properties at the film temperature and call again"
+        )
+    for row in res["faces"]:
+        if row["warning"]:
+            warnings.append(f"{row['orientation']} face: {row['warning']}")
+    values: dict[str, QuantityOut] = {
+        "surface_temperature": out(ts, "temperature", units, label="surface_temperature"),
+        "temperature_rise": out(d_t, "dtemp", units, label="temperature_rise"),
+        "heat_convection": out(q_conv, "power", units, label="heat_convection"),
+        "heat_radiation": out(q_rad, "power", units, label="heat_radiation"),
+        "convection_share": plain(q_conv / (q_conv + q_rad), label="convection_share"),
+        "h_convection": out(h_conv_mean, "h", units, label="h_convection"),
+        "h_radiation": out(h_rad, "h", units, label="h_radiation"),
+        "h_total": out(h_conv_mean + h_rad, "h", units, label="h_total"),
+        "film_temperature": out(t_film, "temperature", units, label="film_temperature"),
+        "total_area": out(area, "area", units, label="total_area"),
+        "power_residual": out(res["residual"], "power", units, label="power_residual"),
+    }
+    data: dict[str, Any] = {
+        "correlation": "solve_surface_temperature",
+        "balance": "power = sum_i A_i (h_conv,i(Ts) + h_rad)(Ts - Ta); h_rad = e sigma (Ts^2 + Ta^2)(Ts + Ta); Ts by bisection on a bracket",
+        "solver": {
+            "method": "bisection on a bracket (the balance rises with Ts)", "iterations": res["iterations"], "bracket_K": list(res["bracket"]),
+            "residual_W": res["residual"], "relative_residual": res["residual"] / p_w, "converged": True,
+        },
+        "emissivity": emissivity,
+        "faces": [
+            {
+                "orientation": r["orientation"], "area_m2": r["area"], "characteristic_length_m": r["length"], "rayleigh": r["rayleigh"],
+                "nusselt": r["nusselt"], "h_convection_W_per_m2_K": r["h"], "regime": r["regime"],
+                "heat_convection_W": r["heat_convection"], "heat_radiation_W": r["heat_radiation"],
+            }
+            for r in res["faces"]
+        ],
+        "assumptions": [
+            "the whole wall is at one temperature Ts (isothermal: heat spreading in the wall and the temperature drop across it are not modelled; a thin wall adds a few K at the heat source)",
+            "faces not listed (a face on a bench, a covered face) exchange no heat; every listed face sees the ambient temperature as its surroundings (view factor 1, no wall or object nearby)",
+            "fluid properties as supplied and constant; the film temperature is returned so the caller can check them (no property tables are built in)",
+            "emissivity is the grey, diffuse value of the outer surface; the surface finish decides it and the tool does not know it",
+            "each face uses a correlation for an isolated plate: vertical Churchill-Chu, horizontal McAdams with L = A/P; no mixed convection, no enclosure-internal air",
+        ],
+    }
+    return Computed(values=values, primary="surface_temperature", warnings=warnings, data=check_data(data))
+
+
 @server.tool(
     name="convection",
     description=(
         "Nusselt number and heat transfer coefficient h = Nu*k/L from a standard correlation. Fluid properties are INPUTS "
-        "(no property tables): conductivity, density, dynamic viscosity and cp (or Prandtl number). correlation: "
-        "internal_laminar_constant_temperature (Nu 3.66), internal_laminar_constant_flux (4.36), dittus_boelter, gnielinski "
-        "(Petukhov friction factor), flat_plate_laminar, flat_plate_mixed, cylinder_cross_flow (Churchill-Bernstein), sphere "
-        "(Whitaker), natural_vertical_plate / natural_vertical_plate_laminar / natural_horizontal_cylinder (Churchill-Chu), "
-        "natural_channel (finned heatsink: Elenbaas / Bar-Cohen-Rohsenow, needs 'fin_gap', returns h and the optimum gap). "
-        "'length' is the diameter, or the distance the fluid flows along (upright heatsink: the base height, NOT the fin height). "
-        "Returns Re (or Ra), Pr, Nu, h; warns outside the correlation's range."
+        "(no property tables). correlation: internal_laminar_constant_temperature / _flux, dittus_boelter, gnielinski, "
+        "flat_plate_laminar, flat_plate_mixed, cylinder_cross_flow, sphere, natural_vertical_plate (_laminar), "
+        "natural_horizontal_cylinder, natural_horizontal_plate (McAdams: 'length' x 'plate_width', 'facing' = way the hot side faces), "
+        "natural_channel (finned heatsink, needs 'fin_gap'). Natural results say 'convection only' unless 'emissivity' gives a "
+        "radiation hint. solve_surface_temperature=true: wall temperature of faces that lose 'power' by natural convection AND "
+        "radiation ('faces', 'emissivity', 'ambient_temperature'); returns Ts, the shares, h_conv, h_rad, residual."
     ),
 )
 def convection(
-    correlation: Annotated[str, Field(description="One of: internal_laminar_constant_temperature, internal_laminar_constant_flux, dittus_boelter, gnielinski, flat_plate_laminar, flat_plate_mixed, cylinder_cross_flow, sphere, natural_vertical_plate, natural_vertical_plate_laminar, natural_horizontal_cylinder, natural_channel")],
-    length: Annotated[QuantityIn, Field(description="Diameter, or the distance the fluid flows along (upright heatsink: base height, NOT fin height), e.g. '100 mm'")],
     conductivity: Annotated[QuantityIn, Field(description="Fluid thermal conductivity, e.g. '0.026 W/(m*K)'")],
     density: Annotated[QuantityIn, Field(description="Fluid density, e.g. '1.2 kg/m^3'")],
     dynamic_viscosity: Annotated[QuantityIn, Field(description="Fluid dynamic viscosity, e.g. '1.8e-5 Pa*s'")],
+    correlation: Annotated[str, Field(description="Correlation name, as listed in the tool description, e.g. gnielinski. Blank with solve_surface_temperature.")] = "",
+    length: Annotated[str, Field(description="Diameter, flow distance (upright heatsink: base height, NOT fin height) or the plate length of natural_horizontal_plate, e.g. '100 mm'")] = "",
     specific_heat: Annotated[str, Field(description="Fluid cp, e.g. '1007 J/(kg*K)'. Give this or 'prandtl'.")] = "",
     prandtl: Annotated[float, Field(description="Prandtl number (dimensionless). 0 = not given (then specific_heat is used).")] = 0.0,
     velocity: Annotated[str, Field(description="Forced convection: free-stream or mean velocity, e.g. '5 m/s'. Not used for natural convection.")] = "",
@@ -146,10 +244,18 @@ def convection(
     pipe_length: Annotated[str, Field(description="internal flow optional: pipe length, to check the entry region (L/D), e.g. '3 m'")] = "",
     fin_gap: Annotated[str, Field(description="natural_channel: clear gap between adjacent fins/plates, e.g. '5 mm'. On a plate correlation it only triggers a warning.")] = "",
     fin_height: Annotated[str, Field(description="natural_channel optional: fin height off the base (channel depth), e.g. '24 mm'; only used for a validity check")] = "",
+    plate_width: Annotated[str, Field(description="natural_horizontal_plate: the second side of the rectangle (L = A/P of length x width), e.g. '100 mm'")] = "",
+    facing: Annotated[str, Field(description="natural_horizontal_plate: 'up' or 'down', the way the HOT side faces (a cooled surface: the reverse)")] = "",
+    emissivity: Annotated[float, Field(description="Surface emissivity 0 < e <= 1. Natural: adds data.radiation_estimate. solve_surface_temperature: required. 0 = not given.")] = 0.0,
+    solve_surface_temperature: Annotated[bool, Field(description="true: solve the wall temperature from power = sum A (h_conv + h_rad)(Ts - Ta); needs power, faces, emissivity, ambient_temperature")] = False,
+    power: Annotated[str, Field(description="solve_surface_temperature: heat the faces must lose to the air and surroundings, e.g. '48 W'")] = "",
+    faces: Annotated[str, Field(description="solve_surface_temperature: 'vertical, 60 mm, 0.0456 m^2; up, 220 mm x 160 mm' (height, area / two sides). Unlisted faces: no heat.")] = "",
+    property_temperature: Annotated[str, Field(description="solve_surface_temperature optional: temperature the fluid properties were taken at, e.g. '60 degC'; checked against the film temperature")] = "",
     unit_system: UnitSystemIn = "metric",
 ) -> ToolResult:
     inputs = {
-        "fin_gap": fin_gap, "fin_height": fin_height,
+        "fin_gap": fin_gap, "fin_height": fin_height, "plate_width": plate_width, "facing": facing, "emissivity": emissivity,
+        "solve_surface_temperature": solve_surface_temperature, "power": power, "faces": faces, "property_temperature": property_temperature,
         "correlation": correlation, "length": length, "conductivity": conductivity, "density": density,
         "dynamic_viscosity": dynamic_viscosity, "specific_heat": specific_heat, "prandtl": prandtl, "velocity": velocity,
         "heating": heating, "surface_temperature": surface_temperature, "ambient_temperature": ambient_temperature,
@@ -159,11 +265,22 @@ def convection(
 
     def compute(_: JobHandle) -> Computed:
         units = units_for(unit_system)
-        corr = choice(correlation, name="correlation", allowed=CORRELATIONS)
-        natural = corr in NATURAL
+        solving = bool(solve_surface_temperature)
         notes: list[str] = []
         warnings: list[str] = []
-        big_l = positive_quantity(length, name="length", dimension="length", unit="m", lo=1e-6, hi=1e4)
+        emis = None if emissivity == 0 else plain_number(emissivity, name="emissivity", lo=0.0, hi=1.0, lo_open=True, hint="emissivity is dimensionless, 0 < e <= 1; 0 = not given")
+        if solving:
+            corr, natural, big_l = "solve_surface_temperature", True, 0.0
+            if not is_blank(correlation):
+                warnings.append("'correlation' is not used with solve_surface_temperature: each face uses its own natural-convection correlation")
+        else:
+            if is_blank(correlation):
+                raise UnitsError("input.missing", "'correlation' is required (or set solve_surface_temperature)", {"param": "correlation"})
+            corr = choice(correlation, name="correlation", allowed=CORRELATIONS)
+            natural = corr in NATURAL
+            if is_blank(length):
+                raise UnitsError("input.missing", "'length' is required", {"param": "length"})
+            big_l = positive_quantity(length, name="length", dimension="length", unit="m", lo=1e-6, hi=1e4)
         k = positive_quantity(conductivity, name="conductivity", dimension=DIM_K, unit="W/m/K", lo=1e-3, hi=1e3, notes=notes)
         rho = positive_quantity(density, name="density", dimension="density", unit="kg/m**3", lo=1e-4, hi=3e4)
         mu = positive_quantity(dynamic_viscosity, name="dynamic_viscosity", dimension="dynamic_viscosity", unit="Pa*s", lo=1e-7, hi=1e4)
@@ -179,6 +296,16 @@ def convection(
             raise UnitsError("input.missing", "give 'specific_heat' or 'prandtl'", {"param": "specific_heat|prandtl"})
         check_range(pr, name="Prandtl number", unit="", lo=1e-4, hi=1e5, received=f"{pr:.4g}")
 
+        if solving:
+            return solve_wall(
+                k=k, rho=rho, mu=mu, pr=pr, units=units, warnings=warnings + notes, emissivity=emis, power=power, faces=faces,
+                ambient_temperature=ambient_temperature, surface_temperature=surface_temperature, expansion_coefficient=expansion_coefficient,
+                property_temperature=property_temperature, velocity=velocity,
+            )
+        if corr != "natural_horizontal_plate" and (not is_blank(plate_width) or not is_blank(facing)):
+            warnings.append("'plate_width' / 'facing' are only used by natural_horizontal_plate and were ignored")
+        if not is_blank(power) or not is_blank(faces) or not is_blank(property_temperature):
+            warnings.append("'power', 'faces' and 'property_temperature' are only used with solve_surface_temperature and were ignored")
         values: dict[str, QuantityOut] = {}
         data: dict[str, Any] = {"correlation": corr}
         re = ra = None
@@ -203,6 +330,16 @@ def convection(
             depth = None if is_blank(fin_height) else positive_quantity(fin_height, name="fin_height", dimension="length", unit="m", lo=1e-5, hi=10.0)
             if corr == "natural_channel" and gap is None:
                 raise UnitsError("input.missing", "natural_channel needs 'fin_gap' (the clear gap between adjacent fins); 'length' is the flow length", {"param": "fin_gap"})
+            if corr == "natural_horizontal_plate":
+                if is_blank(plate_width):
+                    raise UnitsError("input.missing", "natural_horizontal_plate needs 'plate_width': 'length' x 'plate_width' is the plate, L = A/P", {"param": "plate_width"})
+                if is_blank(facing):
+                    raise UnitsError("input.missing", "natural_horizontal_plate needs 'facing' ('up' or 'down': the way the hot side faces)", {"param": "facing"})
+                facing_key = choice(facing, name="facing", allowed=FACINGS)
+                width = positive_quantity(plate_width, name="plate_width", dimension="length", unit="m", lo=1e-6, hi=1e4)
+                plate_area = big_l * width
+                big_l = rectangle_characteristic_length(big_l, width)
+                h_len = big_l
             gr = GRAVITY * beta * d_t * big_l**3 * rho * rho / (mu * mu)
             ra = gr * pr
             values["grashof"] = plain(gr, label="grashof")
@@ -247,12 +384,25 @@ def convection(
                 nu = churchill_chu_plate_laminar(ra, pr)
                 if ra > 1e9:
                     warnings.append(f"Ra = {ra:.3g} is above 1e9 (transition to turbulence): use natural_vertical_plate")
+            elif corr == "natural_horizontal_plate":
+                # a hot surface facing up and a cooled surface facing down are the same flow (the fluid next to it rises / sinks away)
+                hot_face_up = (facing_key == "up") == (ts > ta)
+                nu, regime, range_warning = horizontal_plate_nusselt(ra, hot_face_up)
+                if range_warning:
+                    warnings.append(range_warning)
+                values["characteristic_length"] = out(big_l, "small_length", units, label="characteristic_length")
+                data.update(
+                    regime=regime,
+                    plate_area_m2=plate_area,
+                    characteristic_length_definition="L = A / P of the plate (area over perimeter); Ra and h = Nu k / L use it",
+                    facing_used=("hot side facing up" if hot_face_up else "hot side facing down") + (" (surface hotter than the air)" if ts > ta else " (surface colder than the air: the reverse of 'facing')"),
+                )
             else:
                 nu = churchill_chu_cylinder(ra, pr)
                 if not 1e-5 <= ra <= 1e12:
                     warnings.append(f"Ra = {ra:.3g} is outside 1e-5 .. 1e12, the range of the Churchill-Chu horizontal-cylinder correlation")
-            if corr == "natural_horizontal_cylinder" and (gap is not None or depth is not None):
-                warnings.append("'fin_gap' / 'fin_height' are not used by natural_horizontal_cylinder and were ignored")
+            if corr in ("natural_horizontal_cylinder", "natural_horizontal_plate") and (gap is not None or depth is not None):
+                warnings.append(f"'fin_gap' / 'fin_height' are not used by {corr} and were ignored")
             if corr in ("natural_vertical_plate", "natural_vertical_plate_laminar") and (gap is not None or depth is not None):
                 hint = ""
                 if gap is not None:
@@ -265,6 +415,19 @@ def convection(
                     "do not meet (gap above about 2 boundary-layer thicknesses, roughly 10 mm for air near a 100 mm plate); in narrower gaps it overstates h. "
                     "Use natural_channel with 'length' = the flow length." + hint
                 )
+            if emis is None:
+                warnings.append(RADIATION_WARNING)
+            else:
+                h_rad = radiation_coefficient(emis, ts, ta)
+                data["radiation_estimate"] = {
+                    "emissivity": emis,
+                    "h_radiation_W_per_m2_K": h_rad,
+                    "definition": "h_rad = e sigma (Ts^2 + Ta^2)(Ts + Ta), view factor 1 to surroundings at the ambient temperature; 'h' above is convection only",
+                    "note": (
+                        "for a surface in the open add h_rad to h and divide the heat by the sum. A fin facing its neighbours radiates mostly to them: "
+                        "apply h_rad to the envelope area only. For a wall that carries a given power use solve_surface_temperature"
+                    ),
+                }
         else:
             if is_blank(velocity):
                 raise UnitsError("input.missing", "forced convection needs 'velocity'", {"param": "velocity"})
@@ -342,6 +505,8 @@ def convection(
                 warnings.append("temperatures and expansion_coefficient are only used for natural convection and were ignored")
             if not is_blank(fin_gap) or not is_blank(fin_height):
                 warnings.append("'fin_gap' / 'fin_height' are only used for natural convection and were ignored")
+            if emis is not None:
+                warnings.append("'emissivity' is only used for natural convection and was ignored")
         values["prandtl"] = plain(pr, label="prandtl")
         values["nusselt"] = plain(nu, label="nusselt")
         h = nu * k / h_len
