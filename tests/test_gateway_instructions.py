@@ -20,6 +20,17 @@ RULES = (
     ("a refusal is a result", ("refusal", "is a result", "never bypass")),
 )
 
+# Rules 8 to 12 (UAT round 3): each idea is checked by its keywords, the way the first seven are.
+LATER_RULES = (
+    ("a premise that changes the physics is not followed silently", ("changes the physics", "sloped surface", "not followed silently", "check it against the skill's rule")),
+    ("the verdict follows the checklist", ("agrees with your own checklist", "every checked row passes", "verdict is pass", "caveats", "vendor", "never a blocker you invent")),
+    ("no added codes or factors, none carried across purposes", ("Never add codes or safety factors the person did not give", "(bearings)", "(shaft)")),
+    ("service factor, reliability, design factor and limit temperature are numbers to ask", ("service factor", "reliability", "design factor", "limit temperature", "does it multiply only X?")),
+    ("CAD needs positions, datum, thickness and radii", ("build a part in CAD", "hole positions", "datum", "thickness", "radii")),
+    ("control loops need inertia, current limit and step size", ("design a control loop", "load inertia", "current limit", "step size")),
+    ("reply in the person's language", ("Reply in the language the person writes in",)),
+)
+
 
 def test_instructions_state_each_of_the_seven_rules_in_order():
     positions = []
@@ -32,9 +43,24 @@ def test_instructions_state_each_of_the_seven_rules_in_order():
         assert f"\n{number}. " in INSTRUCTIONS
 
 
+def test_instructions_state_each_later_rule():
+    for name, needles in LATER_RULES:
+        for needle in needles:
+            assert needle in INSTRUCTIONS, f"{name}: missing {needle!r}"
+    for number in range(8, 13):
+        assert f"\n{number}. " in INSTRUCTIONS
+    assert INSTRUCTIONS.index("\n7. ") < INSTRUCTIONS.index("\n8. ") < INSTRUCTIONS.index("\n12. ") < INSTRUCTIONS.index("Result contract")
+
+
+def test_the_seven_original_rules_keep_their_wording_where_it_was_not_changed():
+    # rule 2 gained words, the others stayed: the later rules replace wording rather than drop a rule
+    for needle in ("bare numbers are refused", "my arithmetic", "exact PNG path", "at_kicad_limit", "never bypass it"):
+        assert needle in INSTRUCTIONS
+
+
 def test_instructions_stay_under_the_size_cap_and_are_plain_text():
     size = len(INSTRUCTIONS.encode("utf-8"))
-    assert size <= MAX_INSTRUCTIONS_BYTES <= 2500, size
+    assert size <= MAX_INSTRUCTIONS_BYTES <= 3200, size
     INSTRUCTIONS.encode("ascii")
 
 

@@ -113,6 +113,11 @@ GUIDANCE = [
     ("eng-fatigue-check", ["data.dominant_cycle", "data.spikes", "history_range"]),
     ("eng-structural-check", ["data.applied_total_fx/fy", "loaded_nodes"]),
     ("eng-machine-design", ["|mean| + alternating", "spur only"]),
+    # round 4: premises, verdicts, ask-first lists, half-widths, no hand-multiplied polynomials, drawing limits
+    ("eng-toolkit", ["Part build", "Control loop", "not followed silently", "say pass first", "does it multiply only"]),
+    ("eng-optimize", ["half-width", "never put a full width after"]),
+    ("eng-control-tuning", ["Ask BEFORE any number", "load inertia", "Never multiply controller", "Axis titles carry the plotted unit"]),
+    ("eng-drawing", ["cannot dimension the distance between two holes", "`dimensions=overall` also removes the hole callouts", "tool call in this conversation shows it"]),
 ]
 
 

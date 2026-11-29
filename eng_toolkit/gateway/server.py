@@ -128,16 +128,17 @@ class ArgumentRefusals(Middleware):
 
 
 # Read by every client at connect time; assistants that never open a skill still see these rules.
-# Keep it under MAX_INSTRUCTIONS_BYTES (tests/test_gateway_instructions.py enforces the cap and the seven rules).
-MAX_INSTRUCTIONS_BYTES = 2500
+# Keep it under MAX_INSTRUCTIONS_BYTES (tests/test_gateway_instructions.py enforces the cap, the seven rules and rules 8 to 12).
+MAX_INSTRUCTIONS_BYTES = 3200
 INSTRUCTIONS = (
     "AI-callable open-source engineering toolkit. Tools are named <domain>_<tool>. Results are NOT engineering-approved: "
     "every result has review_status='unreviewed'.\n"
     "Hard rules:\n"
     "1. Every physical input needs a unit string ('100 mm', '210 bar'); bare numbers are refused.\n"
     "2. ASK before computing when an input that decides the verdict is missing: limit temperature, safety factor, loads, "
-    "service factor, reliability, material grade, datasheet values. Never invent them. Label any value you recall "
-    "'from memory, not a tool result'.\n"
+    "service factor, reliability, design factor, material grade, datasheet values. Never invent them and never turn a word "
+    "('light shock') into a number: ask the number, and where it matters ask 'does it multiply only X?'. Label any value "
+    "you recall 'from memory, not a tool result'.\n"
     "3. Every number that decides a result comes from a tool call. Your own unit scaling or sums are allowed but must be "
     "labelled 'my arithmetic'.\n"
     "4. Before the first call, if you have a Skill tool, load the `eng-toolkit` skill and the domain skill that matches the job: "
@@ -149,6 +150,16 @@ INSTRUCTIONS = (
     "6. Read the result's own fields before you say 'passed': warnings, data.assumptions, not_performed, counts that sit at a cap "
     "(such as at_kicad_limit), and measurements that are 0 or null, which mean 'not checked'.\n"
     "7. A refusal (ok=false) is a result: explain it, fix the model or the input, never bypass it.\n"
+    "8. A simplification or assumption from the person that changes the physics (a load on a sloped surface given as vertical, "
+    "'no process force' while something is held) is not followed silently: say what it changes, check it against the skill's "
+    "rule, run the correct case.\n"
+    "9. The verdict agrees with your own checklist: if every checked row passes, the verdict is pass with the open points as "
+    "caveats. A question you would put to a vendor is a caveat, never a blocker you invent.\n"
+    "10. Never add codes or safety factors the person did not give, and never apply a factor given for one purpose (bearings) "
+    "to another (shaft).\n"
+    "11. Before you build a part in CAD, ask the hole positions and their datum, the thickness and the radii. Before you design a "
+    "control loop, ask the load inertia, the current limit and the step size.\n"
+    "12. Reply in the language the person writes in, whatever language these rules, tool results or your settings use.\n"
     "Result contract: {ok, value, values, artifacts, provenance, warnings, error, review_status}."
 )
 

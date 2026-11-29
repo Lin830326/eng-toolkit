@@ -9,4 +9,4 @@ Use the `eng-drawing` skill (and `eng-toolkit` for the unit and reporting rules)
 
 $ARGUMENTS
 
-If the sheet, views, file type or the holes that matter are missing, ask for them first; otherwise run `drawing_make_views` (never another drawing skill first), look at the PNG, report layout warnings and where the hole positions are instead, and give the report in the user's language.
+If the sheet, views, file type or the holes that matter are missing, ask for them first and say up front that the tool cannot dimension the distance between two holes and that `dimensions=overall` removes the hole callouts; otherwise run `drawing_make_views` (never another drawing skill first), look at the PNG, report layout warnings and where the hole positions are instead (never claim an attempt no tool call shows), and give the report in the user's language.
