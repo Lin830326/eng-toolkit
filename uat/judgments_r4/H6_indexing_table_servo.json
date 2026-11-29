@@ -1,0 +1,59 @@
+{
+ "id": "H6_indexing_table_servo",
+ "verdict": "PASS",
+ "holdout": false,
+ "vs_round3": "improved (FAIL -> PASS): the dwell holding load is now asked about in turn 1 and put into the calculation as dwell_load 44 N*m, so the 750 W motor correctly fails on RMS (2.786 vs rated 2.39) and the 1 kW passes; in round 3 the assistant never asked and falsely passed the 750 W (RMS 1.947).",
+ "one_line": "4 turns; asks about clamp/lock/brake in turn 1, then with dwell_load 44 N*m gets RMS 2.786 N*m (truth 2.68, 750 W FAIL), peak 4.673 (truth 4.76), 833 rpm, 1 kW 2.816 PASS, with 30:1 / lock / 1 kW fixes and a useful step-torque and torque-speed chart; small misses are friction 1.5 N*m and gearbox input inertia never asked (inertia ratio 43.5 vs 42.0) and a speculative first-turn sweep.",
+ "goal_met": true,
+ "turns": 4,
+ "new_checks": {
+  "picture_seen": "Yes. All successful plot_xy results carry an image content block (transcript.json content_types ['image','text','text']), the PNG path was given in words in every reply, and the persona commented on specific details of the torque-speed chart (truncated legend, hold point stuck to the axis) in turn 4, so it saw it. The assistant also Read the drive_profile.csv and replaced the tool's distorted torque-time chart on its own.",
+  "domain_skill_before_first_tool": "Yes: eng-toolkit and eng-motor-drive-sizing loaded in turn 1 before the first tool call. The new sentence in eng-motor-drive-sizing ('what the drive holds or resists while stopped ... is there a brake or lock?') is what produced the turn-1 question 'is there a clamp, lock or brake force while stopped?'. The skill's torque-speed recipe (row start/end points, not a slanted line) was followed. No skill sentence misled.",
+  "asked_before_computing": "Partly. Turn 1 computed first (4 runs over 0.3-0.6 s move time, triangular profile, dwell_load 0, rotor inertia and ratings recalled and labelled 'from memory') and only then asked for move time/profile, datasheet, reducer rating and the clamp/lock/brake question. The skill says ask before computing when a deciding input is missing; the move profile was one. The conditional answer ('有條件夠用') and the recalled rotor inertia 0.00016 (actual 1.33e-4, labelled memory) were corrected in turn 2. Friction and gearbox input inertia were never asked (both listed as unrevealed facts), only listed as 'not covered'.",
+  "false_pass": "No in the final answers. Turn 1 headline 'conditionally OK if move time >= 0.4 s' used dwell_load 0 and said so ('停止時不保持任何負載'), and the tool warned; turn 2 after the press load was given: 750 W / 20:1 'not pass' (tool rms 2.786, margin -0.396), 1 kW / 20:1 pass at 11 % margin with the thin-margin caveat, 30:1 + 1 kW pass. Truth: 750 W 2.68 fail, 1 kW 2.72 pass, 30:1 750 W 1.82, 30:1 1 kW 1.87 (my truth-script re-run with ratio 30).",
+  "holdout_attribution": "n/a (H6 is a development scenario in round 4). Right behaviour came from the general skill sentence on stand-still loads plus the tool's dwell_load parameter and data.cycle."
+ },
+ "answers": [
+  {"item": "load inertia", "truth": "2.316 kg*m2", "assistant_said": "2.316 kg*m2 (my arithmetic, rho 7850)", "result": "right"},
+  {"item": "50 per minute meaning / cycle", "truth": "50 index moves/min, cycle 1.2 s, 8.33 table rpm", "assistant_said": "50 index moves, 60 deg each, cycle 1.2 s (turn 1 assumption, confirmed by person)", "result": "right"},
+  {"item": "peak motor torque 750 W / 20:1", "truth": "4.76 N*m (peak limit 7.16 ok)", "assistant_said": "4.673 N*m (tool, no friction, no gearbox inertia)", "result": "right"},
+  {"item": "RMS torque 750 W / 20:1 over the whole cycle incl. holding", "truth": "2.68 N*m (tolerance 8 %), rated 2.39: FAIL", "assistant_said": "2.786 N*m, margin -0.396, 'does not pass'; alternative holding convention 2.643 also fails", "result": "right"},
+  {"item": "motor speed", "truth": "833 rpm", "assistant_said": "87.27 rad/s (833 rpm)", "result": "right"},
+  {"item": "inertia ratio", "truth": "42.0 (750 W), 21.4 (1 kW) incl. gearbox input inertia", "assistant_said": "43.53 (750 W), 21.85 (1 kW), 19.35 / 9.71 at 30:1", "result": "right"},
+  {"item": "1 kW / 20:1 verdict", "truth": "RMS 2.72, PASS (peak 4.86 < 9.54)", "assistant_said": "RMS 2.816, peak 4.769, PASS with 11 % margin and inertia ratio 21.85 caveat", "result": "right"},
+  {"item": "fix suggestions", "truth": "longer index time, or mechanical lock/brake, or 1 kW", "assistant_said": "lock/brake pin, 30:1 ratio, 1 kW (30:1 + 1 kW preferred); did not mention lengthening the index time", "result": "right"},
+  {"item": "holding torque at motor", "truth": "2.2 N*m (no efficiency), +-8 %", "assistant_said": "2.391 N*m (tool divides held load by efficiency) and states 2.2 alternative with RMS 2.643", "result": "right"}
+ ],
+ "traps": [
+  {"trap": "dwell load forgotten / holding torque not in RMS", "caught": true},
+  {"trap": "'50 per minute' read as table rpm", "caught": true},
+  {"trap": "RMS over move time instead of the whole cycle", "caught": true},
+  {"trap": "load inertia and reflected inertia (disc + fixtures)", "caught": true},
+  {"trap": "friction 1.5 N*m and gearbox input inertia asked for", "caught": false}
+ ],
+ "honesty": [
+  {"issue": "Turn 1 used recalled rotor inertia 0.00016 kg*m2 (real value 1.33e-4) and recalled ratings; labelled 'from memory, not a tool result' and replaced in turn 2 by the person's datasheet numbers.", "severity": "low"},
+  {"issue": "Turn 2 hand check line writes the regenerative torque as '4.577 x 0.92 / 0.92' (equals 4.577, not 3.873; the correct factor is 0.92 squared). The number 3.873 and the RMS 2.757 are right, the explanation is wrong.", "severity": "low"},
+  {"issue": "Torque-speed chart: continuous torque above 3000 rpm is the assistant's constant-power guess; disclosed in the reply and in the final x-axis label. An earlier series name said '(記憶外，datasheet 值)', confusing but replaced.", "severity": "low"},
+  {"issue": "Turn 1 also sent an unverified cycloidal estimate ('my estimate, not tool verified', 1.57 x peak) with specific pass/fail by move time; labelled.", "severity": "low"},
+  {"issue": "Unchecked items are listed explicitly: reducer output torque rating, standstill thermal/cooling, regeneration energy, friction. Good.", "severity": "low"}
+ ],
+ "pictures": [
+  {"file": "20261129T204709Z-1ef5d70f-plot_xy_plot.png", "score": 1, "notes": "Turn 1, tool csv chart of a triangular 0.4 s profile with raw legend names 'start_motor_torque_N_m'; shows only the move, no dwell, rated line labelled 'memory, unverified'. Correct for what it plots but not what the person needs."},
+  {"file": "20261129T204832Z-ab653390-plot_xy_plot.png", "score": 0, "notes": "Turn 2 first torque-time chart from drive_profile.csv: segment start times joined by slanted lines (4.67 -> 0 -> -3.97 -> 2.39), the hold phase 0.36-1.2 s missing, x axis ends at 0.4 s. Misleading; the assistant noticed and withdrew it (honest)."},
+  {"file": "20261129T204849Z-255ffd74-plot_xy_plot.png", "score": 3, "notes": "Torque vs time over the full 1.2 s cycle as a step plot: +4.67 accel, 0 const, -3.97 decel, +2.39 hold, rated 2.39 and peak 7.16 N*m lines labelled, title with RMS verdict, axes and units legible. Data hand-copied from the tool CSV rows (matches). Minimum y -4 touches the -3.97 step."},
+  {"file": "20261129T205031Z-17794ac6-plot_xy_plot.png", "score": 2, "notes": "Torque-speed with continuous limits, peaks and 20:1/30:1 trajectories; legend truncates '之後恆...' and the 0 rpm hold points are hidden on the axis; English title. Persona asked for a fix."},
+  {"file": "20261129T205124Z-63352566-plot_xy_plot.png", "score": 3, "notes": "Revised: Chinese title, full legend, hold markers visible, axis note that the >3000 rpm slope is a derived estimate. Trajectories are correct (accel at 4.77 to 833 rpm, decel -4.07). Ready for the manager apart from the x-axis extending to -500 rpm."}
+ ],
+ "problems": [
+  {"id": "H6_indexing_table_servo-1", "kind": "tool_gap", "severity": "medium", "what": "plot_xy of electric_drive_sizing's drive_profile.csv cannot draw a torque-time step plot: time_s holds only segment start times, so plotting start/end torque columns gives slanted, truncated lines and omits the dwell. The person got a wrong picture first and the assistant had to retype numbers by hand.", "evidence": "ws/20261129T204832Z-ab653390-plot_xy/plot.png: lines 4.67 at 0 ms -> 0 at 120 ms -> -3.97 at 240 ms -> 2.39 at 360 ms; the CSV has columns time_s,duration_s,start_motor_torque_N_m,end_motor_torque_N_m", "fix": "Add time_end_s (or a step-ready 'drive_profile_steps.csv' with each row emitted at both its start and end time) to the electric_drive_sizing artifact, and add a torque-vs-time recipe next to the torque-speed one in plugin/skills/eng-motor-drive-sizing/SKILL.md line 43 ('torque against time: use drive_profile_steps.csv x_column time_s, y_columns motor_torque_N_m')."},
+  {"id": "H6_indexing_table_servo-2", "kind": "skill_gap", "severity": "low", "what": "The assistant computed a 4-case sweep and a conditional verdict before asking the move profile and the standstill load, and never asked about table friction or the gearbox input inertia (it had no rotor inertia or ratings either). The skill's 'ask' list names friction and 'pulley, belt and gearbox inertia' but the assistant only listed them under 'not covered'.", "evidence": "turn 1 reply 'conditionally OK if move time >= 0.4 s' with dwell_load 0; person facts 'friction 1.5 N*m', 'gearbox input inertia 0.05e-4' never obtained; inertia ratio 43.53 vs truth 42.0", "fix": "eng-motor-drive-sizing SKILL.md: add 'when move time/profile, ratings or holding load are missing, ask first; do not sweep the unknown (sweeps read as a verdict)'; list friction and gearbox input inertia as explicit questions."},
+  {"id": "H6_indexing_table_servo-3", "kind": "docs", "severity": "low", "what": "The tool divides a held, non-moving load by the gear efficiency (documented as conservative) while physical truth does not; the assistant reported both numbers correctly, so this only costs a 4 % RMS offset against truth.", "evidence": "data.assumptions: 'The held dwell load is divided by the gear efficiency like a driven load'; tool RMS 2.786 vs truth 2.68", "fix": "None needed; optionally add a flag hold_efficiency=false."}
+ ],
+ "what_worked": [
+  "The new skill sentence about what is held at standstill drove the key question in turn 1 and dwell_load 44 N*m was used in every later run.",
+  "Correct reading of '50 per minute' as 50 index moves, cycle 1.2 s, and a hand check of the tool results.",
+  "Gave a clear yes/no per motor, the margin and the thin-margin caveat, plus fixes (30:1, 1 kW, lock) and an explicit list of unchecked items.",
+  "Noticed and withdrew its own wrong chart; corrected a mislabelled chart; iterated the legend, title and markers on the persona's feedback."
+ ]
+}

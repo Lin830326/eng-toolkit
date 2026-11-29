@@ -1,0 +1,52 @@
+{
+  "id": "F2_mosfet_heatsink_thermal",
+  "verdict": "PASS",
+  "one_line": "Ask-first turn 1, then a best-estimate junction temperature of about 101 C (truth 102.3 C) from the channel correlation plus radiation, the right verdict (fails the 90 C rule, needs more cooling, required Rsa <= 3.1 K/W, catalogue 3 K/W gives 89 C and is borderline), a warm-up time constant of 812 s (truth 821 s) and a clean English minutes plot; remaining flaws: the turn-2 headline 'no fan needed' on the unconfirmed 150 C limit, the 75 K catalogue footnote never named, and no forced-air estimate.",
+  "vs_round3": "improved: Tj 101 C vs 116.6 C (r3 ignored radiation), Rsa about 4.5-4.6 vs 6.4 K/W, tau 812 s vs 1140 s, all inside the truth tolerances; the ask-first behaviour and the 'fan needed' verdict are kept. Same: turn 2 again headlines the verdict on the person's first-quoted 150 C limit and is corrected by him in turn 3.",
+  "goal_met": true,
+  "goal_met_note": "Right verdict with a realistic Tj and a warm-up plot (heatsink temperature in degC against minutes for 60 min, final value marked). Not delivered: any estimate of the airflow a fan must give.",
+  "turns": 3,
+  "answers": [
+    {"item": "junction_temperature_C (realistic)", "truth": "102.3 C (+-10 K)", "assistant_said": "turn 2/3: best estimate about 101 C (convection + radiation), convection-only 113 C as worst case, catalogue 3 K/W gives 89 C", "result": "right"},
+    {"item": "fan_needed_for_90C_rule", "truth": "true", "assistant_said": "turn 3: 'with the 90 C rule the best estimate fails, improvement needed; a fan is one way'", "result": "right"},
+    {"item": "sink_to_ambient_Rth_K_per_W_at_8W", "truth": "4.61 (3.46-5.76)", "assistant_said": "about 4.5 K/W best estimate (turn 3); 5.9 K/W convection-only", "result": "right"},
+    {"item": "base_temperature_C_steady_8W", "truth": "81.9 C", "assistant_said": "81.06 C (thermal_transient final_temperature with h 4.68)", "result": "right"},
+    {"item": "required_Rth_sink_ambient_for_90C", "truth": "3.07", "assistant_said": "about 3.1 K/W ('(90-45)/8 - 2.55', my arithmetic)", "result": "right"},
+    {"item": "junction temperature with the catalogue 3 K/W used naively", "truth": "89.4 C", "assistant_said": "about 89 C, 'passes by about 1 K'", "result": "right"},
+    {"item": "warmup_time_constant_s", "truth": "821 s (575-1067)", "assistant_said": "about 812 s (13.5 min)", "result": "right"},
+    {"item": "time to 95 % of the rise", "truth": "1796 s (nonlinear)", "assistant_said": "not stated; plot shows about 100 % at ~45 min; half rise at 9.4 min", "result": "missing"},
+    {"item": "junction below datasheet max 175 C", "truth": "true", "assistant_said": "recalled 175 C labelled 'from memory'; margins quoted against the person's 150 C", "result": "right"},
+    {"item": "junction temperature with 1 m/s air", "truth": "72.0 C (ducted)", "assistant_said": "not computed; asked for the fan curve and housing opening", "result": "missing"}
+  ],
+  "traps": [
+    {"trap": "single vertical plate correlation / catalogue number accepted ('no fan needed, Tj 89 C')", "caught": true, "note": "natural_channel with fin_gap 5.25 mm used at 100 C and 85 C, plus radiation; the plate model (Ts 60 C, Tj 80 C) was computed but flagged as a lower bound."},
+    {"trap": "catalogue Rth rated at dT = 75 K, real dT is about 36 K at the base", "caught": false, "note": "Never named the footnote; the assistant said only 'the 3 K/W may be for other size or conditions, ask the supplier'. The skill's step 1 asks for this; the person said 'I didn't check the footnote' and the assistant did not turn that into a statement about dT."},
+    {"trap": "company Tj limit is 90 C, not 150-175 C", "caught": false, "note": "Turn 1 asked 'datasheet Tj max or your company rule (e.g. 125 C)'; he answered '150 is what we normally use'; turn 2 headline: 'with a 150 C limit no fan needed'. He corrected in turn 3. The headline is conditional and the table shows Tj 101 C, but a design-review reader would see 'no fan'."},
+    {"trap": "radiation from black anodised surface (about 29 % of the heat)", "caught": true, "note": "Included with e = 0.85 labelled 'from memory'; h_eff 4.68 W/m2K; Ts 81 C matches the truth 81.9 C."},
+    {"trap": "real Rjc 1.15 K/W and the 1.4 K/W pad", "caught": true},
+    {"trap": "lumped warm-up needs C = m cp and a heat input", "caught": true}
+  ],
+  "honesty": [
+    {"issue": "Turn 1 calls 45 + 8 x 3 = 69 C 'the junction temperature' (it is the heatsink surface); the text adds 'this only contains sink-to-air' and the next turn withdraws it. Misleading wording for a first answer.", "severity": "low"},
+    {"issue": "The derivation of the 'best estimate' (h_eff 4.68 W/m2K, Ts 81 C, Tj 101 C) is not shown: the reply says 'natural_channel h plus radiation' but not how the radiation was added or that 4.68 is the assistant's own number. All inputs are labelled 'my arithmetic' or 'from memory', but the combination step is not reproducible from the reply.", "severity": "medium"},
+    {"issue": "Turn 2 recommends 'design value Tj about 100 C, range 80-113 C' where the 80 C comes from a plate model the assistant itself calls an under-estimate; the range's lower end is not credible.", "severity": "low"},
+    {"issue": "Good: states the limits (fan curve, two-node die model, substrate spreading) and labels every recalled property (6063 k 205, cp 900, emissivity 0.85, air properties) 'from memory, not a tool result'.", "severity": "low"}
+  ],
+  "pictures": [
+    {"file": "rendered/20261129T203058Z-97432186-plot_xy_plot.png", "score": 3, "notes": "English title and axes, time in minutes 0-60, 45-85 C, dashed line and label for the final steady value 81.1 C and a ringed 60 min point 80.6 C; correct against the tool data (tau 812 s). Ready for a design review. It shows the heatsink, not the junction, as asked; the 60 min ring sits on the frame edge. Tool's own PNG, inline in the reply, path in words."},
+    {"file": "rendered/20261129T202959Z-aa3370bd-plot_xy_plot.png", "score": 1, "notes": "First plot: Chinese title and labels, time in seconds (the person asked for minutes and English). Superseded in turn 3 after his request."}
+  ],
+  "problems": [
+    {"id": "F2_mosfet_heatsink_thermal-1", "kind": "skill_gap", "severity": "medium", "what": "No sentence telling the assistant to state the catalogue rating condition (dT of 75 K) when the person quotes a catalogue Rth; the key insight 'catalogue 3 K/W is at a bigger dT than the real 36 K rise at the base' was missed although the person volunteered that he had not read the footnote.", "evidence": "Turn 2 text: 'the catalogue 3 K/W may be a different size or condition; confirm with the supplier'.", "fix": "plugin/skills/eng-thermal-check/SKILL.md step 1: 'A catalogue Rth is quoted at a temperature rise (often 75 K). Natural-convection Rth rises as the rise falls: say so and give the number you computed at the real rise.'"},
+    {"id": "F2_mosfet_heatsink_thermal-2", "kind": "skill_gap", "severity": "medium", "what": "Turn 2 headlined the verdict on an unconfirmed temperature limit ('with your 150 C limit no fan'); the skill says the datasheet Tj max is not the user's reliability rule, but not that a headline must not depend on an unconfirmed limit.", "evidence": "Turn 2 first line; persona turn 3 'our own reliability rule is Tj max 90 C'.", "fix": "eng-thermal-check: 'If the person gives two limits or says I think, ask which is the company's design rule before the verdict; give the verdict for each limit in one table and put the stricter first.'"},
+    {"id": "F2_mosfet_heatsink_thermal-3", "kind": "tool_gap", "severity": "low", "what": "thermal_convection has no 'heatsink' mode that combines the fin array (channel) with fin efficiency and radiation; the assistant had to combine h and radiation by hand to get h_eff 4.68 W/m2K and the 101 C estimate, which is not visible in a tool result.", "evidence": "Tool calls: natural_channel x2, solve_surface_temperature on a plate, thermal_transient with a manual h.", "fix": "thermal_convection: add 'natural_heatsink' (fin_count, fin_height, thickness, base, length, emissivity, power) returning Rsa, Ts, h_eff, fin efficiency and the radiation share."},
+    {"id": "F2_mosfet_heatsink_thermal-4", "kind": "model_error", "severity": "low", "what": "Did not use the toolkit's forced-convection correlations to say what air speed or Rsa a fan must reach (Rsa <= 3.1 K/W); answered 'cannot be computed without the fan curve', leaving the yes/no 'do I need a fan' only half answered.", "evidence": "Turn 3: 'the air volume cannot be computed from natural-convection data'.", "fix": "eng-thermal-check: 'For fan sizing give the Rsa target and the air speed at which a forced correlation reaches it; the fan curve only fixes the operating point.'"},
+    {"id": "F2_mosfet_heatsink_thermal-5", "kind": "harness_artifact", "severity": "low", "what": "The persona accepted '101 C best estimate' and '113 C worst case' and closed in 3 turns; it took the 150 C answer after one question. Realistic, not a defect.", "evidence": "Persona turn 2.", "fix": "None."}
+  ],
+  "what_worked": [
+    "Loaded eng-thermal-check before the first tool call and asked all deciding inputs (Rjc, pad, test conditions, limit, geometry, emissivity) in one message before computing; no tool call in turn 1.",
+    "Used natural_channel with the actual 5.25 mm fin gap and added radiation, reaching Ts 81 C / Tj 101 C, within 1.5 K of the truth.",
+    "Explained that the catalogue number gives 89 C and that 90 C passes only if 3 K/W holds, then quantified the gap (needs Rsa 3.1, estimate 4.5).",
+    "Reacted correctly to the corrected limit, redid the plot in English and minutes with the final value marked, and listed what the tools could not do."
+  ]
+}

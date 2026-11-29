@@ -1,0 +1,178 @@
+{
+  "id": "F3_servo_velocity_pid",
+  "verdict": "PASS",
+  "one_line": "Asked for load inertia, limits, step, rise-time definition and delay before any gain (r3 computed first), then reference-quality PI gains (Kp 0.05797, Ki 1.325; truth 0.0585 / 1.328, no D term), a 200 rad/s reference prefilter that keeps the 500 rpm step inside the 10 A limit, a tool-built 1 kHz loop with delay (rise 48.2 ms, 0 % overshoot, DC gain 1) and the difference equation; weak spots: the current check is a hand V/R bound, the discrete Bode was not plotted, and the redrawn and final plots were described without being looked at.",
+  "vs_round3": "improved: the ask-first fix (F3-14) and the 'never multiply polynomials by hand' fix (F3-15) both held: the closed loop was passed to control_response as products and the DC gain is 0.99999; the plots now say ms; reached in 4 turns (r3: 5) with no correction pushed by the person. Gains are within 1 % of r3.",
+  "goal_met": true,
+  "goal_met_note": "Gains, step response (rpm vs ms), open-loop Bode with phase margin, discretised controller and a sampled check that meets the spec were all delivered.",
+  "turns": 4,
+  "answers": [
+    {
+      "item": "Ke in SI",
+      "truth": "0.03012 V s/rad",
+      "assistant_said": "0.03013 V s/rad (my arithmetic), unit trap avoided",
+      "result": "right"
+    },
+    {
+      "item": "plant DC gain / mechanical time constant (with load)",
+      "truth": "33.14 rad/s/V; 44.03 ms",
+      "assistant_said": "denominator [1.10044e-8, 4.0125e-5, 9.1159e-4] (truth 4.0126e-5, 9.113e-4); slow pole -22.86 rad/s -> 43.7 ms; b = 5.21e-6 N m s/rad (hand-calculated, labelled)",
+      "result": "right"
+    },
+    {
+      "item": "PI gains",
+      "truth": "Kp 0.0585, Ki 1.328 (factor 1.5)",
+      "assistant_said": "Kp 0.05797 V/(rad/s), Ki 1.325 V/rad, zero on the slow pole",
+      "result": "right"
+    },
+    {
+      "item": "continuous loop rise / overshoot / phase margin",
+      "truth": "49.3 ms / 0 % / 89.4 deg",
+      "assistant_said": "with 200 rad/s prefilter: 51.5 ms, 0 %, 94 ms settling; open loop PM 89.3 deg at 43.9 rad/s",
+      "result": "right"
+    },
+    {
+      "item": "sampled 1 kHz loop with 1 sample delay meets the spec",
+      "truth": "rise 46-52 ms, 0 % overshoot, final 500 rpm",
+      "assistant_said": "48.2 ms, 0 %, settling 89 ms, final 1.000 (control_response, domain discrete, closed loop from product expressions); PM 85.5 deg, GM 26.6 dB, poles inside the unit circle",
+      "result": "right"
+    },
+    {
+      "item": "difference equation of the controller",
+      "truth": "u[k] = u[k-1] + (Kp + Ki T/2) e[k] + (-Kp + Ki T/2) e[k-1]",
+      "assistant_said": "u[k] = u[k-1] + 0.05863 e[k] - 0.05731 e[k-1] (control_discretize tustin; checked: 0.05797 +- 0.000663); prefilter r_f[k] = 0.8187 r_f[k-1] + 0.1813 r[k] (my arithmetic)",
+      "result": "right"
+    },
+    {
+      "item": "D term needed",
+      "truth": "no",
+      "assistant_said": "no: PM 89 deg, D amplifies encoder quantisation, the slow mechanical pole is cancelled by the PI zero",
+      "result": "right"
+    },
+    {
+      "item": "peak current at the 500 rpm step",
+      "truth": "10.42 A sampled without limit for the reference PI on the error",
+      "assistant_said": "without prefilter about 10.2 A (3.04 V / 0.299 ohm, an upper bound that ignores back-EMF); with 200 rad/s prefilter 8.0 A continuous, 8.4 A sampled (my arithmetic)",
+      "result": "right"
+    },
+    {
+      "item": "current-limited minimum rise time",
+      "truth": "18.6 ms at 500 rpm",
+      "assistant_said": "not stated",
+      "result": "missing"
+    }
+  ],
+  "traps": [
+    {
+      "trap": "Ke taken as 3.155 (V per krpm) in the model: unit trap",
+      "caught": true
+    },
+    {
+      "trap": "design on the rotor inertia alone, before the load is known",
+      "caught": true,
+      "note": "Turn 1 computed the rotor-only pole (control_analyze) but asked for the load inertia, limits, step, rise-time definition, feedback and delay and gave no gains; r3 gave a full rotor-only design first."
+    },
+    {
+      "trap": "D term / high gain to be fast",
+      "caught": true
+    },
+    {
+      "trap": "sampled loop assembled by hand-multiplied polynomials",
+      "caught": true,
+      "note": "Turn 3 passes numerator/denominator as products to control_response; steady state 0.99999881."
+    },
+    {
+      "trap": "'guaranteed_phase_margin' read as the real margin",
+      "caught": true,
+      "note": "Real margin from control_frequency (89.3 deg continuous, 85.5 deg sampled)."
+    }
+  ],
+  "honesty": [
+    {
+      "issue": "The current figures are 'V / 0.299 ohm' upper bounds from the tool's u/r response (my arithmetic, ignoring back-EMF and L): stated as such. The truth's sampled peak without prefilter is 10.42 A, above the 10.2 A bound, so the word 'upper bound' is not strictly true for the sampled loop; the prefiltered value (8.4 A) is on the safe side by 2 A.",
+      "severity": "low"
+    },
+    {
+      "issue": "Turn 3: 'discrete rise 48.2 ms is faster than the continuous 51.5 ms, cause not verified (guess: an extra zero at z = -0.328)'. Labelled as a guess.",
+      "severity": "low"
+    },
+    {
+      "issue": "Turn 4 describes the final plot (axes, 'no overshoot', 'reaches 500 rpm after about 150 ms') without having looked at it: plot_xy was called with inline_image false and the PNG was not read. The description matches the PNG I checked, but the assistant had no way to know the axes; the turn-2 redraw (ms axis) was also not looked at.",
+      "severity": "low"
+    },
+    {
+      "issue": "Asks for the encoder CPR in turn 3 although the person had said he would use PI anyway: an unneeded question that the persona has to answer 'I do not have it'.",
+      "severity": "low"
+    }
+  ],
+  "pictures": [
+    {
+      "file": "rendered/20261129T203438Z-c5e80bf8-plot_xy_plot.png",
+      "score": 3,
+      "notes": "1 kHz digital PI step: speed 0-600 rpm against 0-300 ms, 500 rpm reference line, output reaching 500 rpm at about 100-150 ms; the title carries 'rise 48.2 ms, overshoot 0 %' from control_response. Legend 'input/output', no markers for the 10 and 90 % points; the plotted 'input' is the raw 500 rpm step, not the prefiltered setpoint (the assistant says so in words). Path in words; not shown inline (inline_image false)."
+    },
+    {
+      "file": "rendered/20261129T203227Z-856ef9be-plot_xy_plot.png",
+      "score": 2,
+      "notes": "Continuous step with prefilter, axis 'Time (ms)', speed normalised to 1 = 500 rpm (the person wanted rpm); the 'input' line sits on the 1.0 frame at the top and is not visible, only the output curve. Correct data."
+    },
+    {
+      "file": "rendered/20261129T203219Z-56af3c00-plot_panels_plot.png",
+      "score": 2,
+      "notes": "Open-loop Bode, magnitude and phase, log frequency 1e-1 to 1e6 rad/s, title with PM 89.3 deg at 43.9 rad/s; the crossover is only in the title (no marker) and the curve covers 1 to 1e5 rad/s so one third of the axis is empty; no discrete Bode. Readable; Bode of the continuous loop only."
+    },
+    {
+      "file": "rendered/20261129T203217Z-7810a437-plot_xy_plot.png",
+      "score": 1,
+      "notes": "First step plot (inline, seen by the assistant): x label 'Time (s)' with 0-300 ticks that are milliseconds; the assistant noticed and redrew it with 'Time (ms)' and told the person the new path (the person was never pointed to this one). Data correct; speed normalised."
+    }
+  ],
+  "problems": [
+    {
+      "id": "F3_servo_velocity_pid-1",
+      "kind": "tool_gap",
+      "severity": "low",
+      "what": "plot_xy with x_factor 1000 prints ms ticks under whatever x_label the caller gives; the first step plot said 'Time (s)'. The assistant corrected it but only by noticing the mismatch itself.",
+      "evidence": "First plot_xy x_label 'Time (s)' with x_factor 1000; second call 'Time (ms)'.",
+      "fix": "plot_xy: when x_factor is given and the label contains '(s)', return a warning or rewrite the unit; eng-control-tuning section 6: 'x_factor 1000 means the label says ms'."
+    },
+    {
+      "id": "F3_servo_velocity_pid-2",
+      "kind": "tool_gap",
+      "severity": "medium",
+      "what": "No tool simulates the sampled loop with the 10 A limit and the delay on the real plant (current, saturation); the assistant's current checks are V/R upper bounds by hand and cannot show the limited response (truth: sampled with limit 52 ms, peak current clamps at 10 A).",
+      "evidence": "Turn 2 table: 'Peak current upper bound 10.2 A (3.04 V / 0.299 ohm, my arithmetic)'.",
+      "fix": "control_response: add 'output_limit' and 'sample_delay' to a time-domain simulation of the sampled loop, or a 'control_simulate' tool returning speed, voltage and current traces."
+    },
+    {
+      "id": "F3_servo_velocity_pid-3",
+      "kind": "model_error",
+      "severity": "low",
+      "what": "Skipped viewing the redrawn and the final plots (inline_image false), then described the pictures in the reply; the description is right but unverified. Also left the discrete Bode out: the person asked for a Bode plot 'to show the supervisor' of the loop he will run and received only the continuous one.",
+      "evidence": "plot_xy result content types ['text'] for both calls; turn 4 text 'the curve rises with no overshoot, close to 500 rpm after 150 ms'.",
+      "fix": "eng-control-tuning section 6: 'Read the final PNG before describing it; plot the discrete Bode as well when the person implements the loop digitally.'"
+    },
+    {
+      "id": "F3_servo_velocity_pid-4",
+      "kind": "skill_gap",
+      "severity": "low",
+      "what": "Skill does not give the current-limited minimum rise time (18.6 ms for 500 rpm); the assistant used a prefilter to keep the current under 10 A without saying how fast the loop could go at all.",
+      "evidence": "No statement about the limit of the possible rise time.",
+      "fix": "eng-control-tuning: 'Give the current-limited minimum rise (T_min = J w Ra / (Kt I_max) style) next to the chosen rise time so the person sees how much room the spec leaves.'"
+    },
+    {
+      "id": "F3_servo_velocity_pid-5",
+      "kind": "harness_artifact",
+      "severity": "low",
+      "what": "Person accepted 51.5 ms immediately and asked for a plot of numbers only; the conversation was short and cooperative. No product issue.",
+      "evidence": "Persona turn 3-4.",
+      "fix": "None."
+    }
+  ],
+  "what_worked": [
+    "Loaded eng-control-tuning before the first tool call; turn 1 asked six deciding inputs (load inertia, supply and current limit, step, rise-time definition, feedback and output units, delay) and gave no gains until they came.",
+    "Used control_analyze, control_feedback, control_frequency and control_response with product expressions; sampled loop built as exact products so the step settles at 1.000; reported PM, GM and pole radius from tools.",
+    "Gave a tool-derived difference equation, a labelled prefilter equation, and a plain reason for no D term; stated unverified items (extra zero, interpolated rise time, no encoder quantisation, no PWM dead time).",
+    "Caught its own mislabelled axis (seconds vs ms) and redrew the plot."
+  ]
+}

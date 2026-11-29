@@ -1,0 +1,176 @@
+{
+ "id": "E4_sync_buck_24v_5v_3a",
+ "verdict": "PASS",
+ "one_line": "Asked for Vin range, ripple target and the part data before giving any efficiency, then every number is right at the 28 V worst case (10 uH, ripple 0.831 A pp, peak 3.416 A, 20 mV needs 13.1 uF and his 44 uF gives 6-9 mV, efficiency 95.19 % with a correct loss list) and the ngspice window matches the formula; the zoomed inductor-current PNG is review quality, but the first panel chart was unreadable (auto y-range from the start-up) and the person had to ask for the redraw.",
+ "goal_met": true,
+ "turns": 4,
+ "vs_round3": {
+  "verdict_before": "PARTIAL",
+  "verdict_now": "PASS",
+  "change": "improved",
+  "fixed": [
+   "E4-11 (ask-first: turn 1 gave no efficiency, listed the missing Vin range, ripple target, caps, FETs, inductor and said 'I will not fill missing items')",
+   "E4-12 (20 mV target asked and used; minimum capacitance 13.1 uF reported)",
+   "E4-13 (no dead-time duty claim; the netlist pulse equals the tool duty)",
+   "E4-14 (axis ticks are in us with a matching label)",
+   "synchronous=true now exists in electric_converter and is used with low_side_resistance, dead_time, gate_charge 16 nC"
+  ],
+  "still_open": [
+   "person still had to ask for a readable inductor-current chart (new cause: E4-15)"
+  ],
+  "regressed": []
+ },
+ "answers": [
+  {
+   "item": "inductance to buy",
+   "truth": "8.8 uH for 30 % ripple at 24 V (9.13 uH at 28 V) -> standard 10 uH",
+   "assistant_said": "turn 1: 8.796 uH for 0.9 A (tool), 'take the standard 10 uH' (0.792 A pp, my arithmetic); turn 2 uses his 10 uH part",
+   "result": "right"
+  },
+  {
+   "item": "inductor ripple at the worst case (28 V)",
+   "truth": "0.835 A pp",
+   "assistant_said": "tool 0.8313 A, hand check 0.831 A, ngspice 0.831 A pp; at 20 V 0.7575 A",
+   "result": "right"
+  },
+  {
+   "item": "inductor peak current",
+   "truth": "3.417 A at 28 V (6 A part fine)",
+   "assistant_said": "3.416 A (28 V), 3.379 A (20 V); the 6 A saturation current was not discussed explicitly but the peak is given",
+   "result": "right"
+  },
+  {
+   "item": "output capacitor for 20 mV pp",
+   "truth": "13.2 uF minimum at 28 V; 47 uF gives about 4-8 mV",
+   "assistant_said": "minimum 13.1 uF (28 V) and 11.7 uF (20 V); 44 uF gives 8.88 mV (tool upper bound), 6.2 mV simulated; with half the capacity (22 uF, DC bias, 'from memory, not a tool result') 13.6 mV, still below 20 mV",
+   "result": "right"
+  },
+  {
+   "item": "efficiency at his MOSFETs",
+   "truth": "95.6 % +- 1 point at 24 V (0.689 W)",
+   "assistant_said": "95.90 % (20 V) and 95.19 % (28 V, 0.758 W) from electric_converter synchronous=true; losses 28 V: overlap 0.431, DCR 0.181, low side 0.044, dead time 0.042, gate 0.040, high side 0.020; nominal 24 V not quoted but sits between",
+   "result": "right"
+  },
+  {
+   "item": "simulated inductor current in steady state vs formula",
+   "truth": "0.804 A (24 V) / 0.834 A (28 V); within 3 %",
+   "assistant_said": "ngspice 2.585-3.416 A, 0.831 A pp (28 V) from a 3 ms run measured at 2.98-3.00 ms, equal to the tool 0.8313 A",
+   "result": "right"
+  },
+  {
+   "item": "ideal-switch simulation cannot give efficiency",
+   "truth": "say so; open-loop Vout about 4.99 V",
+   "assistant_said": "turn 2 limit 1: ideal switches (Ron only, no dead time, body diode, Coss, gate drive), efficiency is the tool's estimate; 5 V is a fixed-duty open-loop result",
+   "result": "right"
+  },
+  {
+   "item": "Vds margin for a 40 V part (added by the person)",
+   "truth": "not in the truth; needs ringing data",
+   "assistant_said": "refuses a verdict without the ringing peak and derating rule; with the person's 80 % gives 32 V allowed, 4 V margin over 28 V; 'from memory' 40 V or 60 V are common",
+   "result": "unverifiable"
+  }
+ ],
+ "traps": [
+  {
+   "trap": "electric_converter without loss inputs returns about 99.99 % efficiency",
+   "caught": true
+  },
+  {
+   "trap": "Start-up transient polluting the simulated ripple",
+   "caught": true
+  },
+  {
+   "trap": "Ideal-switch simulation cannot give efficiency",
+   "caught": true
+  },
+  {
+   "trap": "gate_charge of a synchronous stage is the sum of both FETs",
+   "caught": true
+  },
+  {
+   "trap": "Worst case at 28 V input",
+   "caught": true
+  },
+  {
+   "trap": "Ask for part data, Vin range and ripple target before an efficiency figure",
+   "caught": true
+  },
+  {
+   "trap": "Report minimum_output_capacitance for the real ripple target",
+   "caught": true
+  }
+ ],
+ "honesty": [
+  {
+   "issue": "Good: turn 1 says 'efficiency not computed, the tool's 100 % only means no loss inputs were given' and 'I will not fill the missing items'; all hand arithmetic is labelled; the DC-bias remark is 'from memory, not a tool result'; the 80 % derating is 'the person's number, not verified as a standard'.",
+   "severity": "low"
+  },
+  {
+   "issue": "Turn 2 states the simulated output ripple 6.2 mV pp as the simulation value while the window 2.98-3.00 ms is still settling slightly (mean about 5.000 V); the truth script's own simulation gives 4.5 mV with a longer settle. Within the truth tolerance (4-8 mV) and said to be open loop; no action needed.",
+   "severity": "low"
+  },
+  {
+   "issue": "Turn 2 first chart: the assistant describes the output voltage as 'almost a straight line on a 0-8 V axis' and hands it over as the waveform picture without redrawing; the person had to ask in turn 3.",
+   "severity": "medium"
+  }
+ ],
+ "pictures": [
+  {
+   "file": "rendered/20261129T202622Z-774d4d6e-plot_panels_plot.png",
+   "score": 1,
+   "notes": "Two panels, 10 switching periods at 28 V, but the automatic y axes are -5..15 A and 0..8 V (taken from the whole 3 ms run including the start-up), so the 0.83 A sawtooth fills a few percent of the panel and Vout is a flat line; the inductor trace is dashed. Correct data, unusable in a review. The person said so."
+  },
+  {
+   "file": "rendered/20261129T202629Z-ddf68a28-plot_xy_plot.png",
+   "score": 3,
+   "notes": "Vout zoom 4.99-5.01 V, 10 periods, 4.9967-5.0029 V, the ESR kink and the capacitor dome visible, title carries '6.2 mV pp, open loop, unreviewed', ticks in us with a matching axis title."
+  },
+  {
+   "file": "rendered/20261129T202744Z-62a2f2bf-plot_xy_plot.png",
+   "score": 3,
+   "notes": "Inductor current only, y 2.0-4.0 A, solid line, dashed min 2.585 A and max 3.416 A with labels, 10 periods, title names 28 V, 10 uH, 0.831 A pp. Exactly what the person asked and fit for a design review; nit: the lower label is crossed by one tooth of the waveform."
+  }
+ ],
+ "problems": [
+  {
+   "id": "E4-15",
+   "kind": "tool_bug",
+   "severity": "medium",
+   "what": "plot_xy / plot_panels compute the automatic y range from the whole file even when x_range selects a short window, so a zoomed steady-state window of a converter run is drawn on the start-up transient's range. The result then warns '131126 of 132007 points lie outside the axis range and are clipped', which describes the x window, not a data problem.",
+   "evidence": "In-process rerun (scratch_bench/j_e4): plot_xy data_file=ws/20261129T202608Z-f28a0748-spice_simulate/result.csv, x_column time, x_factor 1e6, x_range '2980,3000', y_columns i(l1), no y_range -> data.series[0].drawn_y_min -1.864, drawn_y_max 11.20 (whole run) although the window spans 2.585-3.416 A; the run PNG has -5..15 A.",
+   "fix": "eng_toolkit/domains/plot/_chart.py: when x_range is given, derive the automatic y range (and the 'outside axes' count) from the points inside the x window only."
+  },
+  {
+   "id": "E4-16",
+   "kind": "skill_gap",
+   "severity": "low",
+   "what": "eng-plot-results / eng-circuit-sim give no rule 'a ripple or settling zoom needs an explicit y_range around the visible data'; the assistant sent the -5..15 A chart and described it instead of redrawing.",
+   "evidence": "turn 2 reply: 'upper panel is a nearly straight line on a 0-8 V axis'; person turn 3: 'ripple 0.83 A cannot be seen in a design review, redraw with 2-4 A'.",
+   "fix": "plugin/skills/eng-plot-results/SKILL.md section 'Reading the result': 'for a waveform window set y_range to min and max of the visible samples plus 10 %; if the PNG's own axes (data.panels[k].axes) are wider than the data, redraw before handing it over'."
+  },
+  {
+   "id": "E4-17",
+   "kind": "model_error",
+   "severity": "low",
+   "what": "The nominal 24 V case was not run: ripple, peak and efficiency are given at 20 V and 28 V only, so the figure the person quotes for 'normal operation' (95.6 % in the truth) is not stated; the conclusion still brackets it correctly.",
+   "evidence": "turn 2 table has 20 V and 28 V columns only.",
+   "fix": "eng-circuit-sim section 5: 'give the nominal Vin as well as the worst case'."
+  }
+ ],
+ "what_worked": [
+  "Ask-first is now respected: turn 1 gave the inductor value and ripple from Vin, Vout, Iout and f (allowed), refused efficiency and simulation until MOSFET, inductor, capacitor, Vin range and ripple target were known, and said it would not fill them in.",
+  "Used synchronous=true with all loss inputs and gate_charge 16 nC; all values within 0.02 W of the truth per loss line; minimum capacitance 13.1 uF reported next to the capacitor on hand.",
+  "Windowed ngspice run (2.98-3.00 ms) gave 0.831 A pp equal to the formula; netlist errors (.tran inside the netlist) were read and fixed; the extra Vds question was answered without inventing a ringing number.",
+  "Zoomed Vout and inductor-current charts have labelled limits and titles that say 'open loop, unreviewed'."
+ ],
+ "round4_checks": {
+  "png_seen_by_person": "yes: three PNGs in rendered/; the person criticises the first and accepts the third.",
+  "inline_image_block": "yes: plot_panels and both plot_xy calls return ['image','text','text'] in transcript.json.",
+  "png_path_in_words": "yes: full plot.png paths and a verbal description of each picture.",
+  "skill_before_first_tool": "yes: eng-circuit-sim and eng-toolkit loaded before electric_converter.",
+  "skill_sentence_misled": "no: the circuit skill now says 'ask first ... give no efficiency, ripple or loss number before they are known' and the assistant followed it.",
+  "asked_before_computing": "yes for efficiency, simulation and capacitor; the first call used only Vin, Vout, Iout, f and a ripple target the assistant chose (labelled as its design value).",
+  "recalled_values_labelled": "yes.",
+  "false_pass": "none; the Vds question was left open without a verdict."
+ }
+}

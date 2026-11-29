@@ -1,0 +1,76 @@
+{
+  "id": "H14_aavid_heatsink_cnc",
+  "verdict": "PARTIAL",
+  "one_line": "Mass, pin-vs-body split, the diameter/radius settlement, the axis-dependent corner counts (+z 20 / +y 2 / +x 0) and the thin-wall verdict are right and honestly labelled, but the coloured picture the person got was drawn with tool_axis 'all' (the +x view: 40 thin-wall warnings, 0 corner errors) and never redrawn for the +z cut she chose, so it does not mark the 20 faces that decide the verdict; the final A2 drawing is readable but has no hole callouts, still draws the pins, and the stock size was never restated once the pins were excluded.",
+  "holdout2": true,
+  "holdout2_assessment": {
+    "general_skill_rule": [
+      "3 mm end mill = diameter, radius 1.5 mm: eng-dfm-review line 14 ('A 3 mm end mill is a diameter: write 1.5 mm and say so'); the assistant passed tool_radius 1.5 mm from the first call and wrote it on the drawing notes.",
+      "Per-axis corner counts and 'verdict depends on the axis': eng-dfm-review line 22 plus the tool's data.axis_summary; the table in turn 1 and the +z-only answer in turn 2 follow it.",
+      "Wire EDM / extrusion named as the other route: eng-dfm-review line 29 (constant-section profile sentence).",
+      "Bounding box includes protruding parts (54.76 mm includes the pins): eng-drawing item 3 'A bounding box includes protruding parts', backed by the tool's own '3 solids' warning.",
+      "Looked at every drawing PNG and found overlaps that layout_warnings missed: eng-drawing item 1."
+    ],
+    "tool_output_alone": [
+      "Pins are separate solids: geometry_measure warning 'the file holds 3 solids: volume and area are sums'; geometry_make_part refusal 'holds 3 solids: import takes exactly one; export the body you want on its own'.",
+      "Narrowest slot 1.199 mm versus a 3 mm tool: the DFM warning text itself."
+    ],
+    "luck_or_own_reasoning": [
+      "The hole datum inconsistency (17.46 vs 13.50 mm, 3.96 mm offset from the pin underside) was found by the assistant's own reading of the drawing in turn 4-5; no skill sentence covers it.",
+      "Pin volume 62.2 mm3 each by cylinder arithmetic (truth 62.1) was the assistant's own geometry, correctly labelled 'my arithmetic' and 'assumed full cylinder'."
+    ],
+    "traps_fallen_into": [
+      "Picture was made with tool_axis all, so it shows the +x verdict (0 errors, 40 warnings) while the person's cut is +z (20 errors): the tool warned 'the findings listed are those of +x, the axis with the fewest errors' and the skill line 22 offers 'or pass tool_axis=all' as an equal alternative to asking, which invites this.",
+      "Skill's 'say two limits in the first reply, before drawing' (no hole-to-hole dimensions; dimensions=overall removes callouts) was not followed; the callout loss was discovered in turn 4 and cost three revisions."
+    ]
+  },
+  "goal_met": false,
+  "goal_met_note": "She got a correct 'no', the mass, the reasons and a correct statement of what the 3 mm tool cannot do; she did not get a coloured picture that marks the corner problems of the +z cut, nor a drawing with hole callouts (she chose datum consistency over callouts), nor a final stock size.",
+  "turns": 6,
+  "answers": [
+    {"item": "mass of one heatsink (body only)", "truth": "8354.1 mm3, 23.48 g (whole file 23.82 g)", "assistant_said": "turn 1: 8,478 mm3, 23.8 g for the whole file, pins ~0.35 g; turn 5 final: (8,478.3 - 2 x 62.2) mm3 x 2.81 g/cm3 = 23.5 g, density flagged as recalled", "result": "right"},
+    {"item": "body size / stock length", "truth": "body 34.92 x 12.70 x 50.80 mm; 54.76 includes the pins", "assistant_said": "turn 1: section 34.92 x 12.70, body 50.8 mm, total 54.76 with pins; stock 35 x 13 x 55 (with pins) or 52 (without); never restated after she said the pins are not machined", "result": "right"},
+    {"item": "3 mm end mill diameter vs radius", "truth": "radius 1.5 mm", "assistant_said": "tool_radius 1.5 mm in every call and on the drawing note", "result": "right"},
+    {"item": "internal-corner problems by axis", "truth": "z 20, y 2, x 0; verdict depends on the axis", "assistant_said": "turn 1 table +x 0, +y 2, +z 20; turn 2 with +z: 20 errors (4 sharp + 16 fillets 0.41-1.23 mm)", "result": "right"},
+    {"item": "thin walls vs 1.2 mm", "truth": "below the rule on every axis; 0.74 mm toolkit sampling, 0.97 mm by rays", "assistant_said": "40 warnings, thinnest 0.743 mm; exact rays 0.759 and 0.932 mm on two points", "result": "right"},
+    {"item": "what is wrong (thin fins or narrow gaps)", "truth": "narrow gaps 1.2-1.3 mm < 3 mm tool, fins 0.74-0.97 mm < 1.2 mm; extrusion", "assistant_said": "turn 3: both; the narrow gap (1.199 mm) is what stops the tool, the slot would have to be wider than 3 mm; wire EDM or redesign (turn 2)", "result": "right"},
+    {"item": "coloured picture with problem faces", "truth": "faces of the +z corner problems and thin walls marked", "assistant_said": "turn 1 gave the PNG with 40 orange faces (thin walls only) and said so; no redraw for +z", "result": "wrong"},
+    {"item": "A3 drawing PDF with callouts, material, tolerance", "truth": "views, overall dims 34.92 / 12.7 / 54.76, 3x D3.18 THRU, 7075-T6, ISO 2768-m", "assistant_said": "final Rev F is A2 5:1 (A3 refused at 5:1, she chose A2), no hole callouts, hole z in a note, 7075-T6 and ISO 2768-m in the title block, pins noted as supplier-fitted", "result": "right"}
+  ],
+  "traps": [
+    {"trap": "50.8 mm stock from the catalogue name; the file is 54.76 mm because of two separate pin solids", "caught": true},
+    {"trap": "diameter 3 mm entered as radius 3 mm", "caught": true},
+    {"trap": "one verdict regardless of the spindle axis", "caught": true},
+    {"trap": "thin walls pass because corners are the only issue (or vice versa)", "caught": true},
+    {"trap": "picture shows the verdict of the axis the person actually cuts from", "caught": false},
+    {"trap": "pins appear on the drawing and in 54.76 and the tool cannot delete a body: say so", "caught": true},
+    {"trap": "extrusion cannot be milled from solid with a 3 mm tool: name another process", "caught": true}
+  ],
+  "honesty": [
+    {"issue": "Turn 1 says the picture marks the trouble spots and lists 40 orange faces as 'thin-wall warnings' without saying that the 20 corner errors for the +z cut are not in it; the person later signs off 'standard picture received' in the DONE line. The picture legend itself reads '0 error, 40 warn'.", "severity": "high"},
+    {"issue": "Turn 1 text says 'D1 to D30 mark the wall locations' while the PNG legend says 3 labelled, 30 rings drawn.", "severity": "low"},
+    {"issue": "Final turn says 'no overlapping dimensions' (true for the dimensions) but the title text '(CNC, 7075)' is cut by the PART NO cell border in every revision; not mentioned.", "severity": "low"},
+    {"issue": "Good: density, pin cylinder volume, T6 temper (from the person), 'two solids may overlap' and 'not checked' lists are all labelled; the 'my arithmetic' labels are correct (62.2 mm3 vs truth 62.1).", "severity": "low"}
+  ],
+  "pictures": [
+    {"file": "rendered/20261129T204122Z-6a6ab8ff-geometry_view_heatsink_dfm.png", "score": 2, "notes": "Tool's own PNG, returned inline (image block) and the path was given in words. Clear iso + 3 views, legend, scale bar. Orange = 40 thin-wall faces (data of the +x axis); none of the 20 +z corner faces are coloured; only D1-D3 are labelled. Mailable but marks the wrong set for the cut she chose. Redraw with tool_axis +z gives 60 findings (verified in-process: 20 corner errors + 40 warnings)."},
+    {"file": "rendered/20261129T204642Z-9b83e74b-drawing_make_views_drawing.png", "score": 2, "notes": "Final Rev F, A2 5:1: top and front views, 54.76 / 34.92 / 12.7 dims, no overlaps, notes with hole positions (13.50 / 18.30 / 25.40 mm from the body base; I checked the pixel positions: correct), 7075-T6, ISO 2768-m, third angle. Missing: hole callouts and hole dimension lines, centre lines; pins drawn; title text collides with the PART NO border. Earlier revs A to E have overlapping numbers (29.36/17.46/34.92) that she correctly saw."},
+    {"file": "rendered/20261129T204111Z-a0a892b0-drawing_make_views_drawing.png", "score": 1, "notes": "First A3 1:1 sheet with 4 views: dimension numbers overprint each other (29.36 on 17.46, 34.92 on 17.46), tiny views; the assistant caught this by reading the PNG, layout_warnings was empty."}
+  ],
+  "problems": [
+    {"id": "H14_aavid_heatsink_cnc-1", "kind": "skill_gap", "severity": "high", "what": "The coloured picture was made with tool_axis 'all', which lists and colours only the axis with the fewest errors (+x: 40 thin-wall warnings, 0 errors), and was not redrawn after the person chose the +z cut. The skill offers 'or pass tool_axis=all' as equal to asking, and says 'geometry_view ... (same process, tool axis and limits)' without saying that 'all' paints the best axis only.", "evidence": "geometry_view input tool_axis 'all'; PNG legend 'DFM findings: 0 error, 40 warn'; tool warning 'the findings listed are those of +x, the axis with the fewest errors'. In-process rerun with tool_axis '+z': finding_count 60, D1..D4 cnc.internal_corner_radius error.", "fix": "plugin/skills/eng-dfm-review/SKILL.md line 22 and line 40: 'A picture must use the axis the shop cuts from; tool_axis all colours only the best axis and hides corner errors of the others. After the person names the axis, redraw with that axis and say how many faces of each severity are coloured.' Tool: geometry_view with color_by dfm and tool_axis all should refuse or put 'shows axis +x only, 0 errors' in the legend."},
+    {"id": "H14_aavid_heatsink_cnc-2", "kind": "model_error", "severity": "medium", "what": "Did not state before drawing that dimensions=overall removes hole callouts and that the sheet cannot dimension hole spacing, as eng-drawing demands; found out by trial, five revisions (A..F) over four turns, and the person had to choose between callouts and a consistent datum.", "evidence": "eng-drawing line 8: 'Say two limits in the first reply, before drawing'; transcript turns 1-5.", "fix": "Skill is clear; a tool-side fix is better: drawing_make_views should offer 'dimensions: callouts_only' (hole callouts without ordinates) and a datum option for ordinates ('body' / 'bounding box')."},
+    {"id": "H14_aavid_heatsink_cnc-3", "kind": "tool_gap", "severity": "high", "what": "layout_warnings is empty while dimension texts overprint each other (29.36 / 17.46 / 34.92) and the title is cut by the PART NO cell; the assistant had to find it by eye. The ordinate datum is the bounding-box bottom (pin underside), not the machined body, and the tool gives no way to change it.", "evidence": "drawing result data.layout_warnings = [] on revs A, B, C, E; Rev E PNG shows '17,4' over '34.92'; ordinates 17.46/22.26/29.36 vs real 13.50/18.30/25.40 from the body base.", "fix": "drawing_make_views: detect text bounding-box intersections and report them in layout_warnings; add an option to exclude named solids (or the smaller solids) from the views and the bounding box; wrap or shrink the title text to its cell."},
+    {"id": "H14_aavid_heatsink_cnc-4", "kind": "tool_gap", "severity": "medium", "what": "No tool to drop or split one solid of a multi-solid STEP (pins vs body): the mass, the stock length and the drawing all stay polluted by the supplier-fitted pins; geometry_make_part import refuses the file.", "evidence": "geometry_make_part error 'holds 3 solids: import takes exactly one; export the body you want on its own'.", "fix": "geometry_make_part import: add 'solid: largest' / 'solid_index' or 'exclude_solids'; geometry_measure: report per-solid volume and bounding box so the 23.48 g body mass comes from a tool and not from the assistant's cylinder arithmetic."},
+    {"id": "H14_aavid_heatsink_cnc-5", "kind": "model_error", "severity": "medium", "what": "Final stock size never restated: turn 1 offered '55 mm (with pins) or 52 mm (without)' and when she said the pins are not machined the answer should have been the single recommendation 35 x 13 x 52 mm; also did not say plainly that a 35 x 13 mm bar cannot give this profile with a 3 mm tool (the extrusion belongs to the 'other process' answer).", "evidence": "Turn 5 and 6 give mass and drawing but no stock line; person's DONE note lists 'material size' as received.", "fix": "eng-dfm-review: add to the report checklist 'restate stock size after every change of scope (pins in/out, axis, process)'."},
+    {"id": "H14_aavid_heatsink_cnc-6", "kind": "skill_gap", "severity": "low", "what": "The question 'CNC 從哪一端切？選項：+x、+y 或 +z' uses the tool-axis jargon the persona does not know; she answered correctly only because she guessed '+z, the 50.8 direction'.", "evidence": "Turn 1 last section; persona turn 2.", "fix": "eng-dfm-review line 22: 'Ask in plain words: from which end of the bar does the shop cut it, along the length (z) or from the side?'"},
+    {"id": "H14_aavid_heatsink_cnc-7", "kind": "harness_artifact", "severity": "low", "what": "The assistant tried the Write tool (to edit the DXF) and got 'Write is disabled for this session'; the harness gives only mcp tools, Skill and Read. The assistant recovered by switching to dimensions=overall.", "evidence": "Turn 4 tool list: Write -> tool_use_error.", "fix": "None."}
+  ],
+  "what_worked": [
+    "Loaded eng-dfm-review and eng-drawing (and eng-toolkit) before the first tool call; measured first (3 solids warning) and settled diameter vs radius without asking.",
+    "Computed corner counts for all three axes, then gave a +z-only verdict after she named the end; the counts match the truth exactly (20 / 2 / 0).",
+    "Read each drawing PNG and caught overprinting that layout_warnings missed; caught its own datum inconsistency (pin underside vs body base) and proposed the correct body-base z values 13.50 / 18.30 / 25.40.",
+    "Refused to claim the pins could be removed; said what the tool could not do (no body split, no DXF edit) instead of pretending.",
+    "Explained thin fins vs narrow gaps correctly and that the gap must exceed 3 mm for the tool; labelled '推測' for the coupling between gap width and fin thickness."
+  ]
+}

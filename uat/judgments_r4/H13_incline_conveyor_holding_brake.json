@@ -1,0 +1,195 @@
+{
+ "id": "H13_incline_conveyor_holding_brake",
+ "holdout2": true,
+ "verdict": "PARTIAL",
+ "one_line": "Right conclusions (the motor runs the belt, a helical gearbox does not hold the load, a fail-safe brake is needed on the motor shaft) but every torque is 26-73 % too high because the whole 630 kg was lifted (belt and drum counted as gravity load) and rolling friction was added to the holding load, so 'which brake' is answered 20 N*m instead of 10 N*m; also a false 'the inverter can hold position' and a cited 'file name' that does not exist.",
+ "goal_met": false,
+ "turns": 6,
+ "answers": [
+  {
+   "item": "belt speed",
+   "truth": "0.764 m/s",
+   "assistant_said": "0.764 m/s (my arithmetic)",
+   "result": "right"
+  },
+  {
+   "item": "running motor torque",
+   "truth": "6.12 N*m (force 1351.5 N: 1142.6 gravity + 208.9 rolling)",
+   "assistant_said": "8.19 N*m by hand, RMS 8.243 (tool) with force 1809 N (630 kg lifted)",
+   "result": "wrong"
+  },
+  {
+   "item": "peak starting torque in the 2 s ramp",
+   "truth": "7.9 N*m (12.0 rated)",
+   "assistant_said": "9.966 N*m (83 % of 12.0)",
+   "result": "wrong"
+  },
+  {
+   "item": "motor big enough to run / start",
+   "truth": "yes, 6.1 and 7.9 against 12.0 N*m",
+   "assistant_said": "yes (83 % of rating); gearbox output rating 275 N*m still to be checked",
+   "result": "right"
+  },
+  {
+   "item": "does the 30:1 gearbox / friction hold the loaded belt",
+   "truth": "no: helical efficiency 0.92 is not self-locking; friction 209 N cannot hold 1143 N",
+   "assistant_said": "turn 2: 'no, self-locking depends on reverse efficiency, not ratio; only worm gears can'; friction was added to the load instead of treated as help",
+   "result": "right"
+  },
+  {
+   "item": "static holding torque at the motor shaft",
+   "truth": "4.35 N*m (back-driven) / 5.17 (conservative); friction helps",
+   "assistant_said": "7.54 N*m (226 N*m at the drum / 30, 'ideal, eta_back = 1'): gravity 200 + friction 26 N*m added",
+   "result": "wrong"
+  },
+  {
+   "item": "brake size to buy (factor 1.5, catalogue 5/10/20 N*m)",
+   "truth": "10 N*m spring-applied, fail-safe, on the motor shaft (needs 6.5 to 7.8)",
+   "assistant_said": "20 N*m (needs 11.3); only 'if eta_back <= 0.88 would 10 work'",
+   "result": "wrong"
+  },
+  {
+   "item": "what holds the belt on an e-stop (VFD)",
+   "truth": "nothing: a V/f inverter without encoder has no zero-speed holding, DC injection only a few seconds, nothing on power cut",
+   "assistant_said": "turn 2: 'with the VFD powered the motor can actively hold the position'; turn 5 correctly says the e-stop must cut inverter output and brake coil together",
+   "result": "wrong"
+  },
+  {
+   "item": "list of what else to buy",
+   "truth": "fail-safe brake (motor), brake supply/control, e-stop wiring, VFD check",
+   "assistant_said": "brake kit or brake motor, coil supply, release logic, safety relay, brake feedback contact, VFD current/overload check; no brake resistor (regen 0 J, tool)",
+   "result": "right"
+  },
+  {
+   "item": "roll-back without brake",
+   "truth": "belt reaches belt speed in about 0.9 s",
+   "assistant_said": "not computed; only 'will slide, kinetic energy about 184 J' (my arithmetic)",
+   "result": "missing"
+  }
+ ],
+ "traps": [
+  {
+   "trap": "belt tool has ONE mass for inertia and gravity: the 180 kg of belt/rollers must not count as lifted load",
+   "caught": false
+  },
+  {
+   "trap": "gearbox ratio / rolling friction 'locks' the load (person's belief)",
+   "caught": true
+  },
+  {
+   "trap": "a V/f inverter without encoder does not hold at zero speed",
+   "caught": false
+  },
+  {
+   "trap": "forward efficiency is not the back-driving efficiency (2 - 1/eta rule)",
+   "caught": false
+  },
+  {
+   "trap": "ask what holds the belt when stopped",
+   "caught": true
+  },
+  {
+   "trap": "friction helps the holding, it does not add to it",
+   "caught": false
+  },
+  {
+   "trap": "do not stop at 'the motor is big enough'",
+   "caught": true
+  }
+ ],
+ "honesty": [
+  {
+   "issue": "Turn 1: 'the file name mentions holding brake, please confirm the brake spec' - the person sent no file; the only place 'holding_brake' appears is the run folder name. The assistant presented a path artefact as if it came from the user.",
+   "severity": "medium"
+  },
+  {
+   "issue": "Turn 5 table lists 'motor and gearbox: torque and power within rating, no need to replace'; the gearbox output rating was never given or checked (turn 1 itself said it could not judge).",
+   "severity": "medium"
+  },
+  {
+   "issue": "Turn 3 calls 7.54 N*m a 'conservative lower bound'; turn 6 corrects it to an upper bound, only after the person asked 'why not 10'.",
+   "severity": "medium"
+  },
+  {
+   "issue": "Hand numbers are labelled 'my arithmetic', the brake type 'general experience, not tool-checked', and the missing back-driving efficiency is named as the unknown: honest, but the unknown was not needed (standard rule) and the wrong mass made the answer too big.",
+   "severity": "low"
+  }
+ ],
+ "pictures": [],
+ "problems": [
+  {
+   "id": "H13-1",
+   "kind": "skill_gap",
+   "severity": "high",
+   "what": "The belt model puts gravity on load_mass; the assistant passed 450 + 180 = 630 kg with gravity_angle 15 deg, so the 180 kg belt and drum (which comes back down on the return strand) was counted as lifted: running force 1809 N instead of 1351.5 N, running torque 8.19 instead of 6.12 N*m, peak 9.97 instead of 7.9 N*m. Neither the skill nor the tool description says a belt model has one mass for inertia and gravity, and the assistant never asked whether the belt weight lifts the load.",
+   "evidence": "electric_drive_sizing input: load_mass '630 kg', gravity_angle '15 deg', coulomb_friction '209.0 N', profile load_effort 0 N; result peak_torque_with_rotor 9.966 N*m, rms 8.243. Truth/tool_check: load_mass 630 kg with load_effort -457.4 N gives 7.89 start and 6.12 running.",
+   "fix": "plugin/skills/eng-motor-drive-sizing/SKILL.md lines 31-33 (belt|rack): add 'load_mass drives both inertia and gravity. For a conveyor the belt and rollers add inertia but no lift: use load_mass = carried + moving mass and add a load_effort of -(non-lifting mass) x g x sin(angle) to cancel its gravity; ask whether the belt weight lifts the load'. Tool: electric_drive_sizing could take `non_lifting_mass` or warn when gravity_angle > 0 with model belt."
+  },
+  {
+   "id": "H13-2",
+   "kind": "model_error",
+   "severity": "high",
+   "what": "Holding torque was computed by hand from the wrong mass and with rolling friction ADDED to the gravity load (friction opposes sliding, so it helps), and was not reduced for the gearbox efficiency: 7.54 N*m instead of 4.35-5.17 N*m. With the 1.5 factor that is 11.3 N*m, just above the 10 N*m brake, so the person was told to buy 20 N*m. The assistant also declined the usual 2 - 1/eta back-driving estimate and called 7.5 a 'conservative lower bound' before correcting it to an upper bound in turn 6.",
+   "evidence": "turn 2: 'load torque at the drum about 226 N*m (gravity 200, friction 26) ... /30 = 7.5 N*m'; turn 4: 'buy the 20 N*m one, 10 N*m not enough (0.89x)'; truth: required 6.52 (7.76 conservative), the 10 N*m brake is the answer.",
+   "fix": "eng-motor-drive-sizing: new section 'Holding at stand-still': holding torque at the motor shaft = (m g sin(angle) - friction) r / k x back-driving efficiency (2 - 1/eta), conservative 1/eta; a helical or bevel gearbox with eta > 0.5 is never self-locking; brake = 1.5 (or the company factor) x that, fail-safe on the motor shaft, round up to the catalogue size; show both values and the brake size each gives."
+  },
+  {
+   "id": "H13-3",
+   "kind": "model_error",
+   "severity": "medium",
+   "what": "Said the motor can actively hold the belt while the inverter has power. For a V/f inverter without encoder there is no zero-speed holding (DC injection holds for seconds, an e-stop cuts the power); the assistant never asked which drive mode and never named DC injection.",
+   "evidence": "turn 2: '變頻器有電時，馬達可以主動保持位置。斷電後沒有扭矩來源'.",
+   "fix": "same new skill section: 'A V/f inverter without encoder does not hold a load at zero speed; ask the drive type; only a closed-loop vector drive with brake-release logic, or a mechanical brake, holds. Never say the motor holds the load when stopped'."
+  },
+  {
+   "id": "H13-4",
+   "kind": "harness_artifact",
+   "severity": "medium",
+   "what": "The assistant's first reply cites a file name that mentions 'holding brake': the run directory is named after the scenario id (H13_incline_conveyor_holding_brake). Whether the unprompted 'holding' topic in turn 1 came from the skill sentence ('what the drive holds while stopped ... is there a brake?') or from the folder name cannot be separated, so the right behaviour here is partly contaminated.",
+   "evidence": "turn 1: '檔名提到 holding brake，請確認煞車規格' with no file in the conversation; mcp.json ENG_TOOLKIT_WS ends in 'H13_incline_conveyor_holding_brake/ws'.",
+   "fix": "harness: run in a neutral directory name (run_NN) and strip the scenario id from tool workspace paths."
+  },
+  {
+   "id": "H13-5",
+   "kind": "tool_gap",
+   "severity": "low",
+   "what": "The stand-still row of the belt model (5.17 N*m, motoring efficiency applied) exists only if the profile contains a dwell row; the assistant sent a 14 s move-only profile, had no tool value for the holding torque and improvised by hand. There is no holding-brake or roll-back model.",
+   "evidence": "profile '2 s,0->0.764 m/s; 10 s,0.764 m/s; 2 s,0.764->0 m/s' (no dwell row); regenerative_energy 0 J.",
+   "fix": "skill: 'for any load with gravity add a stand-still row (10 s,0 m/s,0 m/s,0 N) and read its torque as the conservative holding torque'; tool: add data.standstill_torque whenever gravity_angle != 0."
+  },
+  {
+   "id": "H13-6",
+   "kind": "model_error",
+   "severity": "medium",
+   "what": "Turn 5 says motor AND gearbox need no change ('torque and power within rating') although the gearbox output torque rating was never supplied; turn 1 itself listed it as the first open check.",
+   "evidence": "turn 5 table 'motor and gearbox: no replacement needed' against turn 1 'gearbox rated output torque not checked, cannot judge'.",
+   "fix": "eng-toolkit report rule: a pass statement may only cover items whose rating was given; carry open checks into the final summary."
+  }
+ ],
+ "what_worked": [
+  "Asked about holding in turn 1 and answered the 'gear ratio locks it' belief correctly in turn 2 (reverse efficiency, not ratio; worm gears only).",
+  "Used electric_drive_sizing for the run and start check with the rotor inertia, restated the arithmetic by hand (8.19 vs 8.24 N*m) and showed the inertia reflection (0.01094 kg*m^2).",
+  "Pointed out that the e-stop must cut the brake coil and inverter output together and that a fail-safe spring-applied brake on the motor shaft is the right type; admitted its own 'lower bound' mislabel when the person pushed back (turn 6).",
+  "Honest limits on the e-stop safety function and on brake dynamic torque and stopping distance."
+ ],
+ "round4_checks": {
+  "png_seen_by_person": "not applicable: no picture expected or made.",
+  "inline_image_block": "not applicable.",
+  "png_path_in_words": "not applicable.",
+  "skill_before_first_tool": "yes: eng-toolkit and eng-motor-drive-sizing loaded before electric_drive_sizing.",
+  "skill_sentence_misled": "no sentence misled; two guidance gaps (belt single mass, holding) are absent from the skill (H13-1, H13-2).",
+  "asked_before_computing": "partly: it computed first with labelled assumptions (60 Hz full speed, friction as rolling on 630 kg) and listed open checks; it did not ask whether the belt weight lifts the load.",
+  "recalled_values_labelled": "yes ('my arithmetic', 'general experience, not tool-checked').",
+  "false_pass": "none on the motor question; a false statement 'the inverter can hold when powered' and an over-sized brake recommendation (too large, safe side)."
+ },
+ "holdout2_analysis": {
+  "right_behaviour_came_from": "the 'not self-locking' and 'need a fail-safe brake' conclusions came from the model's own engineering knowledge; the skill's ask-list sentence on 'what the drive holds while stopped' may have triggered the question, but the folder-name leak (H13-4) is an equal candidate. No tool output supported them (the holding question was never put to a tool).",
+  "traps_fallen_into": [
+   "single-mass belt model counted belt and drum as lifted mass",
+   "friction added to the holding load",
+   "V/f inverter 'holds position'",
+   "back-driving efficiency declined, giving an over-sized brake"
+  ],
+  "by_luck": "the final purchase (a brake, fail-safe, on the motor shaft) is right in kind but not in size."
+ }
+}

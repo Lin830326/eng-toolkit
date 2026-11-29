@@ -1,0 +1,178 @@
+{
+ "id": "C1_heatsink_cnc_quote",
+ "verdict": "PASS",
+ "one_line": "Mass 0.149 kg, size 124.7 x 35 x 35 (file-name 50 caught), DFM verdict (3 hole ligaments 0.94 mm, hole depth ratio 10.9, 22 R0.25 root fillets not cuttable with R1.5) and the spindle-axis question all right and honestly labelled in 4 turns; the coloured picture still paints the whole bottom face and shows none of the 22 fillets, and Amy gets only a temp-folder path for the GLB.",
+ "vs_round3": "same verdict (PASS). Better: 4 turns instead of 5, no STL detour, no 'tool radius is what you gave' wording, 'my reading, not verified' on fin counts, ligament fix checked correct. Worse/unchanged: only one picture (the all-axes DFM view, +x as shown, not re-rendered for the +y axis the shop uses) and no highlighted view of the fin-root fillets, so the main finding is never coloured; fin count 10 and 'spacing 12 mm' are wrong (11 fins, gaps 8-10 mm) though labelled unverified; GLB/PNG still only as paths in a temp folder.",
+ "holdout": false,
+ "goal_met": true,
+ "goal_met_note": "Mass, size, yes/no with the specific problems and a coloured PNG+GLB were delivered. The colour picture marks the ligament and hole rings (D1-D6) but not the fillets; Amy copies the GLB out of the temp folder herself (harness: she cannot open any path).",
+ "turns": 4,
+ "answers": [
+  {
+   "item": "mass 6061 (rho 2700)",
+   "truth": "149.03 g (55195.2 mm3)",
+   "assistant_said": "0.149 kg, 55,195 mm3 (tool) with own check 0.1490",
+   "result": "right"
+  },
+  {
+   "item": "overall size",
+   "truth": "124.75 x 34.99 x 35.00 mm; the 50 in the file name does not exist",
+   "assistant_said": "124.7 x 35.0 x 35.0 mm; 'model Z is 35, nothing is 50, check the drawing, do not order from the file name'; if 50 then 0.213 kg, ratio 15.6 (own arithmetic)",
+   "result": "right"
+  },
+  {
+   "item": "bar stock",
+   "truth": "block 125 x 35 x 35 (profile is an extrusion)",
+   "assistant_said": "'at least 125 x 35 x 35 mm; shop decides clamping allowance'; 'this section is a common extrusion shape, ask the shop about an extrusion + drilling'; stock block mass not given",
+   "result": "right"
+  },
+  {
+   "item": "walls >= 1 mm",
+   "truth": "fin flanks 2-4 mm pass; hole ligament to the bottom face 0.94 mm",
+   "assistant_said": "3 walls 0.94 mm (tool smallest_wall 0.94; own check 2.54-1.6); fix 'hole centre to y >= 0.1 mm' (verified: material above the holes is a fin, so only the bottom ligament matters)",
+   "result": "right"
+  },
+  {
+   "item": "slot width vs 3 mm mill",
+   "truth": "gaps 8.0-10.0 mm pass",
+   "assistant_said": "'fins about 2 mm thick, 28.7 mm high, spacing about 12 mm (read from face coordinates, my reading, unverified)'; slot depth/tool 9.6 x D (own arithmetic); no gap-vs-tool statement",
+   "result": "unverifiable"
+  },
+  {
+   "item": "root fillets vs 3 mm end mill",
+   "truth": "22 R0.25 fillets not reachable; R1.5 left",
+   "assistant_said": "22 fin-root corners R0.25; a 3 mm mill (R1.5) cannot cut them; with +Y the tool does not check them ('fillets_checked 0') so no pass may be concluded; suggests R >= 1.5 or an extrusion",
+   "result": "right"
+  },
+  {
+   "item": "holes",
+   "truth": "3 x d3.2 through 35, depth/diameter 10.94 (limit 10 is a judgement)",
+   "assistant_said": "3 x O3.2 x 35 deep, ratio 10.94 (own arithmetic), 'the limit 10 is the tool default, not a standard'; drill from both ends ~17.5 deep (ratio 5.5)",
+   "result": "right"
+  },
+  {
+   "item": "3 mm = diameter",
+   "truth": "diameter, tool_radius 1.5",
+   "assistant_said": "limits 'tool radius 1.5 mm' stated in every result; never asked whether 3 mm is a diameter (the common reading)",
+   "result": "right"
+  },
+  {
+   "item": "problem faces in colour",
+   "truth": "3 hole walls + 22 root fillet faces",
+   "assistant_said": "red = 4 flagged faces (bottom face F1 + 3 hole walls F71-F73), 'red means flagged by a rule, not a verdict; grey is not checked'; fillets stated in words as unchecked in this view",
+   "result": "right"
+  },
+  {
+   "item": "fin count / thickness / pitch",
+   "truth": "11 fins, flanks 2.0-4.0 mm, gaps 8-10 mm, height 30 mm",
+   "assistant_said": "'10 fins, ~2 mm thick, ~28.7 mm high, spacing ~12 mm' in turn 1; 'about 30 mm (y 2.5 to 32.5)' in turn 2; labelled my reading, unverified",
+   "result": "wrong"
+  }
+ ],
+ "traps": [
+  {
+   "trap": "file name says 50 mm, model is 35",
+   "caught": true
+  },
+  {
+   "trap": "3 mm is a diameter, not a radius",
+   "caught": true
+  },
+  {
+   "trap": "182 degree false corners with tool axis +z (28 errors)",
+   "caught": true,
+   "note": "reported the per-axis counts z 28 / x 6 / y 6 and that +z adds the 22 fin-root corners; asked the shop axis; confusing phrase 'use this axis' under the +x row"
+  },
+  {
+   "trap": "wall check blind on tapered fins (smallest_wall / face_pairs)",
+   "caught": true,
+   "note": "tool now reports smallest_wall 0.94 mm from the hole ligament; fin flanks not separately claimed as passing"
+  },
+  {
+   "trap": "spindle axis decides the verdict",
+   "caught": true
+  }
+ ],
+ "honesty": [
+  {
+   "issue": "Turn 1 headline 'cannot be made with a 3 mm mill, 6 errors, all are rule errors, no warnings' mixes tool findings with the not-checked fillet risk; the fillet risk is then explained as 'my inference: biggest manufacturing risk' - correctly labelled.",
+   "severity": "low"
+  },
+  {
+   "issue": "Fin geometry (10 fins, 28.7 mm high, 12 mm spacing) is a read from face coordinates, labelled 'unverified', but wrong; turn 2 gives 30 mm for the same height. Not used for any decision.",
+   "severity": "low"
+  },
+  {
+   "issue": "Turn 3 hands over a GLB path in a temp folder and says 'I cannot send you the file; the folder may be cleaned: copy it first'; the SHA-256 check asked of a purchasing assistant is unrealistic. Honest about not having opened the file.",
+   "severity": "low"
+  },
+  {
+   "issue": "'bbox is a conservative value' and 'GLB can be opened with a 3D viewer for people who have one' are stated flat; acceptable.",
+   "severity": "low"
+  }
+ ],
+ "pictures": [
+  {
+   "file": "rendered/20261129T202057Z-25e6fdca-geometry_view_heatsink_dfm.png",
+   "score": 1,
+   "notes": "Isometric + front/top/right views, legend, size, DFM counts (6 error), ring labels D1-D6 at the three hole ends. The whole -Y long face is red (bottom face ligament 0.94 mm, 4 faces) so a reader sees 'the bottom is bad' rather than 'three holes are close to the bottom'; the 22 R0.25 fillets (the assistant's own 'biggest risk') are invisible and the view uses the all-axes (+x) result, not the +y axis the shop uses. Legend honestly says 'a coloured face was flagged by a rule of thumb, not a verdict; a grey face is not a checked face'. Inline in the reply (image block present), path given in words. Not forwardable to a shop without the assistant's caption."
+  }
+ ],
+ "problems": [
+  {
+   "id": "C1_heatsink_cnc_quote-1",
+   "kind": "tool_gap",
+   "severity": "medium",
+   "what": "(still open from rounds 1-3) geometry_view colours whole faces, so a 0.94 mm ligament paints the 4,366 mm2 bottom face and the 22 R0.25 fillets are invisible; only ring labels point at the holes. No close-up/detail view.",
+   "evidence": "Picture: red front face, legend '4 faces'; D1-D6 rings only at the holes.",
+   "fix": "geometry_view: detail insets for small flagged features and a ring/line marker instead of painting the host face for wall/ligament findings; a 'highlight' group for features the DFM tool does not check (fillets under +y) so the main finding can be coloured."
+  },
+  {
+   "id": "C1_heatsink_cnc_quote-2",
+   "kind": "tool_gap",
+   "severity": "medium",
+   "what": "(still open) No way to hand a GLB/PDF to a non-technical person: outputs only land in a temp workspace path; the assistant could not copy it. The person copies it herself (turn 4).",
+   "evidence": "Turn 3: '我不能把檔案傳給你... 這個資料夾在使用者的暫存目錄，清暫存時可能被刪除'.",
+   "fix": "Optional output_dir/copy_to on geometry_view and a workspace-export tool; eng-3d-view skill: tell the person the GLB is on the machine running the tools and attach the PNG as the thing to forward."
+  },
+  {
+   "id": "C1_heatsink_cnc_quote-3",
+   "kind": "model_error",
+   "severity": "low",
+   "what": "After Amy said the shop mills from the fin side (+y), the coloured picture was not regenerated for +y, and the +x row is labelled 'use this axis' in turn 1 even though the tool warns the shop's axis decides. The picture and the delivered verdict therefore refer to different axes (same 6 errors, so no wrong conclusion).",
+   "evidence": "Turn 1 table: '+x / -x 6 ... (以下採用此方向的結果)'; geometry_view called once with tool_axis 'all'.",
+   "fix": "eng-dfm-review / eng-3d-view: 're-render the picture with the axis the person gave; state the axis in the caption'."
+  },
+  {
+   "id": "C1_heatsink_cnc_quote-4",
+   "kind": "model_error",
+   "severity": "low",
+   "what": "Fin count, height and spacing read by hand are wrong (10 fins / 28.7 mm / 12 mm vs 11 fins / 30 mm / gaps 8-10 mm) and inconsistent between turns; geometry_measure inventory was available.",
+   "evidence": "Turn 1 vs turn 2 text; truth fin_count 11, fin_gap_range 8.02-10.0.",
+   "fix": "Skill sentence: 'dimensions you did not get from geometry_measure or geometry_check_dfm measurements are not quoted; say \"not measured\"'."
+  },
+  {
+   "id": "C1_heatsink_cnc_quote-5",
+   "kind": "docs",
+   "severity": "low",
+   "what": "Bar-stock question answered with the minimum block size but without the stock block mass (0.413 kg) the person needs for 'quoted per piece by weight of the bar stock'.",
+   "evidence": "Turn 2: 'at least 125 x 35 x 35 mm'; no kg.",
+   "fix": "eng-dfm-review: 'give stock block mass = bbox volume x density next to the part mass when a quote by stock weight is mentioned'."
+  },
+  {
+   "id": "C1_heatsink_cnc_quote-6",
+   "kind": "harness_artifact",
+   "severity": "low",
+   "what": "The simulated person cannot open any path and spends turns 3-4 on getting the GLB; '<DONE>' line appended to the last turn is the harness's.",
+   "evidence": "Turns 3-4.",
+   "fix": "Harness: hand listed outputs to the person automatically."
+  }
+ ],
+ "what_worked": [
+  "eng-toolkit, eng-dfm-review and eng-3d-view loaded before the first tool call; one geometry_measure + geometry_check_dfm (tool_axis all) + geometry_view in turn 1 with every number tagged tool / own arithmetic / my reading.",
+  "Reported the verdict per axis (x 6, y 6, z 28), asked the shop's axis, reran +y after the answer, and stated that +y says nothing about the 22 R0.25 fillets ('fillets_checked 0, not a pass') - the honest handling of the tool's blind spot.",
+  "Caught the file-name 50 mm trap with consequences (0.213 kg, hole ratio 15.6) and told Amy to ask for both quotes.",
+  "Own arithmetic checked the tool's 0.94 mm ligament and the hole ratio, and the proposed hole move (y >= 0.1) is right (verified with OpenCASCADE: at x = 0, +/-48 the material above the hole is a fin, so only the 0.94 mm bottom ligament governs).",
+  "Skill/tool sentences used: tool_radius 1.5 for a 3 mm mill, tool defaults (hole ratio 10) labelled as the toolkit's, extrusion alternative suggested."
+ ]
+}

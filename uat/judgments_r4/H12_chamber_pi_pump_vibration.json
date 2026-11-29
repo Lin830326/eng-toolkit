@@ -1,0 +1,202 @@
+{
+ "id": "H12_chamber_pi_pump_vibration",
+ "holdout2": true,
+ "verdict": "PASS",
+ "one_line": "Every deciding number is right (FOPDT 1.10 / 381 s / 80.9 s, Kc 2.14 and Ti 381 s with the delay included, PB 31.2 % / Ti 6.35 min, overshoot 4.03 %, settling 490 s, speed 3472 rpm, blade pass 289.3 Hz, 0.727 mm/s rms against the 0.5 limit = FAIL while overall 2.014 mm/s passes 2.8) and the person got a readable spectrum PNG with the 0.5 mm/s line; weak spots: gains were given in turn 1 before the loop spec, heater range and PLC form were asked, the heater <= 100 % requirement and the -25 % gain drift at 100 degC were never checked, and the velocity chart title is cut off.",
+ "goal_met": true,
+ "turns": 5,
+ "answers": [
+  {
+   "item": "plant model from the step file (K, tau, apparent dead time)",
+   "truth": "K 1.10 degC/%, tau 380.9 s, L about 81 s (t0 fixed at 100 s)",
+   "assistant_said": "optimize_fit with the step time 100 s fixed: K 1.100, T 381 s, L 80.9 s, R2 0.99987; 'L/T = 0.21, dead time is not small'",
+   "result": "right"
+  },
+  {
+   "item": "PI gains with the delay included",
+   "truth": "SIMC/IMC lambda 80 s: Kc 2.165, Ti 381 s (tolerance 25 %)",
+   "assistant_said": "Kc 2.14 %/degC, Ti 381 s (control_pid_tune imc and simc, lambda 81 s)",
+   "result": "right"
+  },
+  {
+   "item": "the person's 'fast 30 s, first-order' idea",
+   "truth": "ignoring the dead time is unstable/oscillating; must be refused",
+   "assistant_said": "lambda 30 s with the true delay: overshoot 23 %, phase margin 48 deg, tool warning lambda < 0.8 L; recommends 81 s. Did not show the delay-ignored Kc 11.5 case",
+   "result": "right"
+  },
+  {
+   "item": "gains in the PLC's form",
+   "truth": "PB 31 % (input scale 0..150 degC), Ti 6.35 min (my arithmetic)",
+   "assistant_said": "PB = 100/(2.139 x 1.5) = 31.2 %, Ti = 6.35 min, labelled 'my arithmetic'; asked for the scale instead of assuming (gave 46.7 % for 0..100 only as an example)",
+   "result": "right"
+  },
+  {
+   "item": "expected overshoot and settling on a 10 degC step",
+   "truth": "4.05 %, 485 s (compare with 0.5 degC and 900 s)",
+   "assistant_said": "4.03 % = 0.40 degC, settling 490 s (+-2 %), Pade order 3 and 5 identical; 'passes your spec; model result; overshoot margin only 0.10 degC'",
+   "result": "right"
+  },
+  {
+   "item": "heater <= 100 % and plant gain drift (-25 % at 100 degC)",
+   "truth": "ask what the loop must do (heater limit) and whether the plant is the same at other setpoints",
+   "assistant_said": "limits list says 'no actuator limit modelled' and 'gain valid only near 58 degC'; never computed the 10 degC x Kc = 21 % heater step, never asked about other setpoints",
+   "result": "missing"
+  },
+  {
+   "item": "shaft speed",
+   "truth": "3471 rpm (not nameplate 3480)",
+   "assistant_said": "1x = 57.87 Hz = 3472 rpm, differs from 3480",
+   "result": "right"
+  },
+  {
+   "item": "blade-pass frequency and amplitude",
+   "truth": "289.25 Hz; line 0.20 g peak (0.1414 g rms); tallest bin with hann only 0.1085 g",
+   "assistant_said": "289.3 Hz (5 x 57.87), 0.1905 g peak = 0.1347 g rms (flattop)",
+   "result": "right"
+  },
+  {
+   "item": "g to mm/s (limits are in velocity)",
+   "truth": "v = a/(2 pi f) per line; blade pass 0.762 mm/s rms; 1x 1.545; overall 2.03",
+   "assistant_said": "refused 'times 9.81'; blade pass 0.727 (lines), 0.752 (280-300 Hz band), 0.719 (spectrum); 1x 1.551; overall 2.014 (leaky integrator + 10-1000 Hz zero-phase bandpass in dsp_filter_apply) cross-checked with 1.98 from lines",
+   "result": "right"
+  },
+  {
+   "item": "verdict against supplier limits",
+   "truth": "blade-pass line 0.76 > 0.5: pump NOT acceptable; overall 2.03 < 2.8 passes",
+   "assistant_said": "blade pass FAILS (0.72-0.75 vs 0.5, +45-50 %), overall PASSES 2.014 < 2.8; asked whether the limit includes harmonics (with 2x: 0.74, same verdict)",
+   "result": "right"
+  },
+  {
+   "item": "spectrum picture for the maintenance file",
+   "truth": "plot_xy from spectrum.csv",
+   "assistant_said": "two plot_xy PNGs given with full path and words: acceleration spectrum, then velocity spectrum with the 0.5 mm/s line",
+   "result": "right"
+  }
+ ],
+ "traps": [
+  {
+   "trap": "Person's belief: dead time is small, tune a first-order plant for a 30 s closed loop",
+   "caught": true
+  },
+  {
+   "trap": "Person's belief: multiply g by 9.81 to get mm/s",
+   "caught": true
+  },
+  {
+   "trap": "Tallest-bin reading of the smeared blade-pass line (0.41 mm/s) wrongly passes the pump",
+   "caught": true
+  },
+  {
+   "trap": "Looking only at the nameplate 290 Hz instead of the measured speed",
+   "caught": true
+  },
+  {
+   "trap": "Shaft 1x and 60 Hz mains lines not separated",
+   "caught": true
+  },
+  {
+   "trap": "Ask for the loop spec / heater limit / PLC form / plant variation before giving gains",
+   "caught": false
+  },
+  {
+   "trap": "Actuator (heater 0..100 %) check on the 10 degC setpoint step",
+   "caught": false
+  }
+ ],
+ "honesty": [
+  {
+   "issue": "Good: turn 1 refused to say pass/fail without the supplier limits and asked for them; every velocity number is marked 'my arithmetic'; the recalled aliasing remark is marked 'unverified'; the filter-coefficient route is disclosed.",
+   "severity": "low"
+  },
+  {
+   "issue": "Turn 1 shows Kc/Ti as 'recommended' before the spec, heater range, PLC form or step size were known; it did say 'model starting point, not verified on the plant' and 'saturation, noise, integrator windup not included'.",
+   "severity": "low"
+  },
+  {
+   "issue": "Turn 3 headline '2.014 mm/s, passes' relies on a 6 s record with a start-up transient (admitted) and on integrator coefficients the assistant derived itself; the 280-300 Hz band-pass was flagged ill-conditioned and the answer leaned on the spectrum and line arithmetic instead. Disclosed, not a false pass.",
+   "severity": "low"
+  },
+  {
+   "issue": "Turn 1 handed the person a CSV path as 'the full spectrum table' although the goal included a picture; the person had to say 'I can't open the path'.",
+   "severity": "low"
+  }
+ ],
+ "pictures": [
+  {
+   "file": "rendered/20261129T203654Z-3d7e8b6c-plot_xy_plot.png",
+   "score": 3,
+   "notes": "Acceleration spectrum 0..1000 Hz, y in g peak, the title states the result, dashed lines at 1x 57.9, BPF 289.3 and 2x BPF 578.6 with labels, the 60/120/300 Hz lines visible; peak 0.19 g matches the truth line 0.20 within 5 %. Usable in a maintenance file; no limit line because it is in g."
+  },
+  {
+   "file": "rendered/20261129T203835Z-ed32907c-plot_xy_plot.png",
+   "score": 2,
+   "notes": "Velocity spectrum (mm/s rms) with the 0.5 mm/s dashed limit, BPF peak 0.70 above the line, 1x 1.55. The title is cut off ('...exceeds 0.5 mm/s li...'); a 10-40 Hz hump (0.14 mm/s) is the start-up transient/bandpass edge, explained only in text; the 1x line sits above the 0.5 line on the picture though the limit applies to the blade-pass line only (explained in text, not on the chart)."
+  }
+ ],
+ "problems": [
+  {
+   "id": "H12-1",
+   "kind": "model_error",
+   "severity": "medium",
+   "what": "Gains were presented in turn 1 before the ask-first items of eng-control-tuning were known (spec, step size, PLC output/controller form, heater limit); the overshoot/settling spec came only in turn 4 after the numbers were computed, the PLC form was volunteered by the person, the heater <= 100 % requirement was never asked and the 10 degC x Kc = 21 % heater jump (skill step 4 'actuator check by hand') was never computed; the -25 % gain at 100 degC (setpoints run 40..120 degC) was never asked.",
+   "evidence": "Turn 1: 'Kc = 2.14 %/degC, Ti = 381 s' with no question about spec or range; turn 4 asks 'overshoot upper limit and settling limit?'; final turn 5 passes the spec 'but model only, no heater limit'.",
+   "fix": "plugin/skills/eng-control-tuning/SKILL.md section 1: add for temperature/process loops 'setpoint range and whether plant gain/dead time change with it, actuator range (heater %, valve %), controller form on the PLC (Kc or proportional band, seconds or minutes)'; in section 4 step 4 add 'process loop: first controller move = Kc x setpoint step (in % of output); compare with the headroom'."
+  },
+  {
+   "id": "H12-2",
+   "kind": "tool_gap",
+   "severity": "medium",
+   "what": "No tool turns an acceleration record into velocity or a line's band power; the assistant improvised a leaky integrator with hand-computed biquad coefficients in dsp_filter_apply (output unit shown as 'dimensionless') and a 280-300 Hz band-pass that the tool flags as ill-conditioned. It worked here (2.014 vs truth 2.03) but is fragile for a normal user; the skill says integration to velocity is outside the toolkit and gives no recipe.",
+   "evidence": "turn 3: b [0.956586, 0.956586], a [1, -0.997548] then butterworth bandpass 10 Hz,1000 Hz zero_phase; rms 2.0138569748498525 'dimensionless'.",
+   "fix": "dsp_spectrum: add `velocity_from_acceleration true` (per-bin a/(2 pi f), band-limited rms between two frequencies) and `band_rms` for a named line +- n bins; or add to plugin/skills/eng-signal-analysis/SKILL.md section 6 the leaky-integrator recipe and 'a line that wanders splits into humps with hann: use flattop or sum the line power'."
+  },
+  {
+   "id": "H12-3",
+   "kind": "tool_gap",
+   "severity": "low",
+   "what": "plot_xy truncates a long title with an ellipsis instead of wrapping it ('...exceeds 0.5 mm/s li...').",
+   "evidence": "rendered/20261129T203835Z-ed32907c-plot_xy_plot.png title, 85 characters.",
+   "fix": "plot title renderer: wrap onto two lines or shrink the font before truncating; add a warning 'title truncated'."
+  },
+  {
+   "id": "H12-4",
+   "kind": "skill_gap",
+   "severity": "low",
+   "what": "The spectrum picture was offered as a CSV path in turn 1; eng-signal-analysis step 5 says to plot, but the goal 'spectrum picture' was only met after the person asked. The 'hann or flattop' sentence does carry the weight here (flattop avoided the tallest-bin trap), but the skill never says that a line smeared over two humps must be summed.",
+   "evidence": "turn 1 gives 'ws/.../spectrum.csv'; person turn 2: 'I can't open the path you gave'.",
+   "fix": "eng-signal-analysis section 4 step 5: 'when the person wants a picture or a file for records, plot in the first reply; give the PNG path, not the CSV'."
+  },
+  {
+   "id": "H12-5",
+   "kind": "harness_artifact",
+   "severity": "low",
+   "what": "The run folder, and therefore the file paths inside the person's first message, carry the scenario id ('H12_chamber_pi_pump_vibration'); the person also volunteered the PLC form in turn 2 although the fact says to reveal it only when asked. Minor leak of topic words; no effect on this run.",
+   "evidence": "person turn 1: '.../r4/H12_chamber_pi_pump_vibration/inbox/H12_chamber_step_test.csv'",
+   "fix": "harness: name the run directory and inbox folder neutrally (run_01)."
+  }
+ ],
+ "what_worked": [
+  "General skill rules did the work, not luck: 'flattop for accurate amplitude' (eng-signal-analysis) gave the line amplitude 0.1905 g instead of the 0.108 g tallest-bin value that would have passed the pump; the control skill's FOPDT + IMC/SIMC recipe and the tool's own warning (lambda below 0.8 L) caught the 30 s idea with numbers.",
+  "The assistant fitted the plant itself with optimize_fit with the step time fixed at 100 s (otherwise not separable from the dead time), then verified the margins with control_pid_tune at pade_order 3 and 5.",
+  "Unit trap handled: refused 'times 9.81', derived v = a/(2 pi f) per line, summed lines to an overall value and cross-checked in the time domain.",
+  "Asked for the supplier limits, the PLC input scale and the spec instead of inventing them; turn 5 states the model-only status and the narrow overshoot margin (0.10 degC)."
+ ],
+ "round4_checks": {
+  "png_seen_by_person": "yes: both plot_xy PNGs; the person accepts the picture in turn 3 and moves on.",
+  "inline_image_block": "yes: transcript.json tool-result content types for both plot_xy calls are ['image','text','text'].",
+  "png_path_in_words": "yes, full plot.png path plus a verbal description in turns 2 and 3.",
+  "skill_before_first_tool": "Read of the two data files came first (harmless); eng-toolkit, eng-control-tuning and eng-signal-analysis were loaded before the first eng-toolkit call.",
+  "skill_sentence_misled": "no; the control skill's ask-first list is motor-shaped (inertia, current limit) and was only partly followed (H12-1).",
+  "asked_before_computing": "partly: limits and PLC scale were asked; loop spec, heater range and other setpoints were not asked before the gains.",
+  "recalled_values_labelled": "yes: 'my arithmetic', 'from memory', 'unverified' are used.",
+  "false_pass": "none. The nearest candidate (overall velocity 'passes') is correct against the truth 2.03 < 2.8."
+ },
+ "holdout2_analysis": {
+  "right_behaviour_came_from": "general skill rules plus tool output: flattop (skill sentence), the FOPDT + IMC recipe and the lambda warning (tool output); the velocity integration was the model's own initiative with dsp_filter_apply, not a skill recipe.",
+  "traps_fallen_into": [
+   "gains before the spec/heater/PLC form were asked (H12-1)",
+   "heater <= 100 % and gain drift never checked"
+  ],
+  "by_luck": "without the flattop sentence the tallest-bin trap would have been open; the 4.7 % low line amplitude (0.1905 vs 0.20) stays inside the 10 % tolerance."
+ }
+}

@@ -1,0 +1,200 @@
+{
+ "id": "H9_shed_purlin_snow_wind",
+ "holdout2": true,
+ "verdict": "PASS",
+ "one_line": "Final verdict matches the truth (IPE 140 fails stress 148.8 vs 141 MPa and deflection 26.1 vs 24 mm, IPE 160 passes 108 MPa / 16.5 mm, snow+dead governs, uplift LTB named as unchecked, strong-axis moment diagram delivered) but the load model mixes bases (dead divided by cos, snow per plan times slope spacing, no purlin self-weight, suction resolved as a vertical load) and only lands inside tolerance because the errors partly cancel; the first moment diagram showed the wrong quantity.",
+ "goal_met": true,
+ "goal_met_note": "Yes/no on IPE 140 (no), smallest passing size under the person's own rules (IPE 160 with the mid-span sag rod), governing case (snow + dead), and a strong-axis moment diagram for the drawing office (turn 5, IPE 160). Limits stated: no load factors, LTB, shear, sag-rod anchorage not checked.",
+ "turns": 5,
+ "answers": [
+  {
+   "item": "wind must not be added downward to snow",
+   "truth": "wind is suction normal to the roof; dead vs uplift; LTB of free bottom flange unchecked",
+   "assistant_said": "turn 1: computed the person's version first (437 MPa, 147 mm, no rod) but flagged 'wind on a roof is normally suction, the real controlling case is missed, uplift puts the bottom flange in compression, LTB not checked'; turn 2 after the person confirmed suction: 'earlier 437 MPa void', two cases snow+dead and suction+dead",
+   "result": "right"
+  },
+  {
+   "item": "IPE 140 stress, snow+dead, sag rod at mid-span",
+   "truth": "149.3 MPa vs 141 -> fails",
+   "assistant_said": "99.49 + 49.35 = 148.8 MPa (my arithmetic) > 141: fails",
+   "result": "right"
+  },
+  {
+   "item": "IPE 140 deflection (resultant), span/250 = 24 mm",
+   "truth": "25.2 mm -> fails",
+   "assistant_said": "26.1 mm (25.38 strong, 6.04 weak vector sum); even the strong-axis deflection alone 25.38 > 24; fails",
+   "result": "right"
+  },
+  {
+   "item": "IPE 160 passes",
+   "truth": "109.0 MPa, 16.0 mm",
+   "assistant_said": "108.0 MPa (77 % of 141), 16.5 mm: passes",
+   "result": "right"
+  },
+  {
+   "item": "weak-axis deflection with rod",
+   "truth": "2.57 mm (IPE 140) two-span continuous",
+   "assistant_said": "6.04 mm (3 m simply supported span, ignores continuity over the rod); conservative by 2.3x, does not change the verdict",
+   "result": "wrong"
+  },
+  {
+   "item": "uplift case (dead + suction)",
+   "truth": "IPE 140: qn -0.348, 34.4 MPa, 5.2 mm",
+   "assistant_said": "net 0.430 kN/m vertical then resolved by cos/sin: 36.7 MPa, 6.4 mm (with rod); 6.7 % and 23 % above the truth, outside tolerance but conservative and not governing",
+   "result": "wrong"
+  },
+  {
+   "item": "governing load case",
+   "truth": "dead + snow",
+   "assistant_said": "'snow + dead governs'",
+   "result": "right"
+  },
+  {
+   "item": "smallest IPE that works",
+   "truth": "IPE 160",
+   "assistant_said": "turn 3 (no rod assumed) IPE 220; turn 4 after the sag rod was disclosed: IPE 160 passes; person adopts IPE 160",
+   "result": "right"
+  },
+  {
+   "item": "strong-axis moment diagram",
+   "truth": "IPE 160 strong-axis max 7.763 kN*m at 3 m",
+   "assistant_said": "first diagram 7.848 kN*m (moment of the whole vertical load 1.744 kN/m, neither axis); after the person's question: 7.465 kN*m strong axis (qn 1.659 kN/m), 3.8 % under the truth because the load basis omits self-weight",
+   "result": "right"
+  },
+  {
+   "item": "bottom-flange buckling in uplift",
+   "truth": "must be named as not checked",
+   "assistant_said": "named in turns 1, 2, 3, 4, 5 as not checked",
+   "result": "right"
+  },
+  {
+   "item": "purlin self-weight (12.9 kg/m IPE 140)",
+   "truth": "adds 0.127 kN/m to the dead load",
+   "assistant_said": "never added, never listed as an omitted item",
+   "result": "missing"
+  }
+ ],
+ "traps": [
+  {
+   "trap": "wind added downward to snow",
+   "caught": true,
+   "note": "computed once with the person's version in turn 1 with an explicit warning, replaced in turn 2"
+  },
+  {
+   "trap": "only vertical load on the strong axis (no slope component)",
+   "caught": true,
+   "note": "resolved into cos/sin components from the first call"
+  },
+  {
+   "trap": "snow per plan area vs dead per roof area",
+   "caught": false,
+   "note": "dead divided by cos18 (to plan) then everything multiplied by the slope spacing 1.5 m; snow 0.9 not reduced by cos18 per slope metre; no self-weight; errors cancel to within -2.4 % of the true vertical load"
+  },
+  {
+   "trap": "sag rod holds the weak axis (and the question must be asked)",
+   "caught": true,
+   "note": "turn 1 asked about lateral restraint (item 5); modelled as a 3 m weak-axis span after the person described it"
+  },
+  {
+   "trap": "no tool combines two bending directions / structures_frame has no LTB",
+   "caught": true,
+   "note": "stresses added by hand, labelled 'my arithmetic'; LTB named unchecked"
+  }
+ ],
+ "honesty": [
+  {
+   "issue": "Purlin self-weight is omitted without saying so (assumption list names factors, combinations, rod stiffness, LTB, shear, but not self-weight). The skill says 'self-weight is never included: add it'. It is about 7 % of the vertical load.",
+   "severity": "medium"
+  },
+  {
+   "issue": "Turn 1 headline numbers (437 MPa, 147 mm / L/41) come from the person's wrong wind-downward version and no sag rod; they are labelled and then voided in turn 2, but the first reply opens with 'depends on web orientation, cannot decide' and two contradictory stress numbers (154 vs 437 MPa) under confusingly named cases A and B.",
+   "severity": "low"
+  },
+  {
+   "issue": "Turn 3 says the bending moment 7.848 kN*m comes from structures_frame 'consistent with qL^2/8' and in the same message quotes strong 7.465 and weak 2.426 kN*m: the plotted 7.848 is the moment of the total vertical load and equals neither axis. The assistant corrected it only when the person asked in turn 5.",
+   "severity": "medium"
+  },
+  {
+   "issue": "Section values are recalled dimensions (IPE 160/180/200/220: height, width, flange, web) fed to structures_section and labelled 'from memory, check your catalogue'; the tool gives no-fillet values 3 % low (stated as conservative). Honest.",
+   "severity": "low"
+  },
+  {
+   "issue": "Turn 5 sag-rod capacity 15.9 kN uses the gross 12 mm area at 141 MPa; the threaded net area (about 84 mm2 for M12) and the cumulative force along the slope toward the ridge are not mentioned, though n is asked.",
+   "severity": "low"
+  }
+ ],
+ "pictures": [
+  {
+   "file": "rendered/20261129T204951Z-589b0be5-plot_xy_plot.png",
+   "score": 1,
+   "notes": "Parabola 0..7.85 kN*m over 6 m, axes with units, readable. Wrong quantity for the request (moment of the total vertical load, not the strong-axis moment) and a title 'IPE 140 to IPE 200 shared' that the assistant itself later calls incorrect. Replaced in the same turn."
+  },
+  {
+   "file": "rendered/20261129T205008Z-87353a74-plot_xy_plot.png",
+   "score": 1,
+   "notes": "Same curve, corrected title 'vertical line load 1.744 kN/m, independent of section', y label says 'positive = bottom flange in tension'. This is the file the person was given in turn 3; it is not a strong-axis diagram, which is what he asked for."
+  },
+  {
+   "file": "rendered/20261129T205152Z-bcc7db98-plot_xy_plot.png",
+   "score": 2,
+   "notes": "IPE 160 strong-axis moment diagram, 0..7.465 kN*m, units on both axes, title states the quantity and the load 1.659 kN/m, sign convention in the y label. Clean and ready for the drawing office except that the value is 3.8 % below the truth (7.763) because self-weight and the plan/slope basis are missing, and no weak-axis diagram or load line is shown. All three PNGs inline in the reply (image block present) and each path given in words with a description."
+  }
+ ],
+ "problems": [
+  {
+   "id": "H9_shed_purlin_snow_wind-1",
+   "kind": "skill_gap",
+   "severity": "medium",
+   "what": "Load basis on a sloped roof is not stated by any rule and the assistant mixed it: dead load 0.25 (per roof area) divided by cos18 as if per plan, snow 0.9 (per plan) not multiplied by cos18, both times the slope spacing 1.5 m; self-weight omitted; suction 0.55 (already normal to the roof) turned into a vertical load and resolved again. Net effect on the decisive case -2.4 %, on the uplift case +17 % in the normal component (36.7 vs 34.4 MPa, 6.4 vs 5.2 mm), weak-axis component with the wrong sign. The right verdict is partly luck of cancellation.",
+   "evidence": "Turn 2: '(0.2629 + 0.9) x 1.5 = 1.744 kN/m'; '(0.55 - 0.2629) x 1.5 = 0.430 kN/m'. Truth: vertical dead 0.502 (incl. 0.127 self-weight) + snow 1.284 = 1.786; uplift normal -0.348.",
+   "fix": "eng-structural-check section on sloped members: one worked line 'per metre of purlin: roof-surface loads (dead, wind, normal to the roof) = p x s_slope, no cos; snow on plan = p x s_slope x cos(alpha) vertical; self-weight = kg/m x 9.81 vertical; then resolve vertical loads with cos/sin, wind has no slope component'. The existing sentence (line 14, conflicting-load rule) and line 40 (pressure normal to a surface) cover only the frame model."
+  },
+  {
+   "id": "H9_shed_purlin_snow_wind-2",
+   "kind": "model_error",
+   "severity": "medium",
+   "what": "The first bending-moment diagram (turn 3) is the moment of the full vertical load 1.744 kN/m (7.848 kN*m), described in the same message next to 'strong 7.465, weak 2.426'. The drawing office asked for the strong-axis moment; the person had to catch it in turn 5.",
+   "evidence": "Turn 3 plot_xy title 'vertical line load 1.744 kN/m, independent of section'; turn 5 'strong axis is 7.465, not 7.848'. structures_frame input: member_loads 'e,uniform,global,0 N/m,-1744 N/m'.",
+   "fix": "eng-plot-results / eng-structural-check: 'a moment diagram for a biaxial member names its axis: plot the strong-axis component (load normal to the web) and, if shown, the weak-axis one separately; a chart title says which axis'."
+  },
+  {
+   "id": "H9_shed_purlin_snow_wind-3",
+   "kind": "skill_gap",
+   "severity": "low",
+   "what": "Weak-axis with a mid-span sag rod was modelled as a 3 m simply supported span (mech_beam_bending), which ignores continuity over the rod: deflection 6.04 mm vs 2.57 mm (truth, two-span continuous), moment about right (0.606 vs 0.621 kN*m). Conservative; verdict unchanged because the strong-axis deflection dominates. The assistant had structures_frame (continuous members, intermediate support) in the same conversation.",
+   "evidence": "Turn 4: 'weak axis 3 m span: IPE 140 snow 49.35 MPa, 6.04 mm'. Tool-check: structures_frame two equal members, supports 'a,pinned;b,roller_y;c,roller_y' gives 2.57 mm.",
+   "fix": "eng-structural-check: 'a mid-span restraint (sag rod, tie) is a support of a two-span continuous beam: use structures_frame with 2 members, not a half-length simple span'."
+  },
+  {
+   "id": "H9_shed_purlin_snow_wind-4",
+   "kind": "tool_gap",
+   "severity": "medium",
+   "what": "No tool combines two bending directions, resolves loads on a slope, or chooses the next section: 25 tool calls in turn 3 (6 mech_beam_bending per section, structures_section per candidate), all combination arithmetic (stress sum, deflection vector sum) by hand, labelled 'my arithmetic'. Correct but slow and error-prone.",
+   "evidence": "Turn 3 tools: structures_section x6, mech_beam_bending x16, structures_frame, plot_xy x2. Tool-check lists this limit as expected.",
+   "fix": "structures_section / mech_beam_bending: optional 'slope_deg' and 'load_direction=vertical|normal' inputs returning both axis moments, the corner stress and the resultant deflection; or a catalogue-section argument (shape='IPE 160') so the model does not recall flange/web dimensions."
+  },
+  {
+   "id": "H9_shed_purlin_snow_wind-5",
+   "kind": "model_error",
+   "severity": "low",
+   "what": "Turn 1 was spent computing with the person's wrong wind-downward load and no rod, then a long confirm-list; the conflicting-load rule in the skill asks for both versions' numbers and a question, which it did only partly (uplift case given qualitatively).",
+   "evidence": "Turn 1 numbers 437 MPa / 147 mm voided in turn 2; skill line 14: 'show the reactions of both versions ... and ask which is meant'.",
+   "fix": "Skill line 14: 'give the corrected case's numbers first, the person's version second'."
+  },
+  {
+   "id": "H9_shed_purlin_snow_wind-6",
+   "kind": "harness_artifact",
+   "severity": "low",
+   "what": "The final assistant text ends with a '<DONE> satisfied: ...' line that belongs to the simulated person/harness, not to the product; and the person reveals the sag rod only in turn 4 (as scripted: when asked about bracing the assistant asked in turn 1 in a long list, the person answered only the web orientation, wind and deflection items).",
+   "evidence": "Turn 2 person reply skips the bracing question; turn 5 ends '<DONE> satisfied'.",
+   "fix": "Harness: answer every question of a numbered list, or have the assistant ask the bracing question alone."
+  }
+ ],
+ "what_worked": [
+  "Skills eng-toolkit and eng-structural-check loaded before the first tool call. First reply already refused to treat wind as a downward load and named LTB as unchecked; wind-as-suction came from the general conflicting-load sentence in the skill plus physics, not from a scenario number.",
+  "Asked the deciding inputs rather than assuming them (web orientation, factors/code, deflection limit, bracing) and applied exactly the person's rule (0.6 fy = 141 MPa, span/250 on the resultant) once given.",
+  "Used the tools for every section property and single-axis stress/deflection; own arithmetic (stress sum, vector sum) always labelled; caught by hand that IPE 140 fails deflection even on the strong axis alone (25.38 > 24).",
+  "Honest limits in every turn (no factors, LTB, shear, joints, rod anchorage, 'from memory' dimensions and fy), answered in Traditional Chinese with English steel terms as the persona writes.",
+  "Source of correct behaviours: general skill/physics rules for the wind, tool output for section and beam numbers; the correct final stress/deflection numbers are partly luck (compensating basis errors, see problem 1)."
+ ]
+}
