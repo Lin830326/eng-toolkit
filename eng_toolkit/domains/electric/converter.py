@@ -189,7 +189,7 @@ def _control(result, topology, duty, voltage, current, inductance, capacitance):
     }
 
 
-@server.tool(description="State-space averaged buck/boost/inverting buck-boost duty, CCM/DCM triangular ripple, stresses and losses; small-ripple model.")
+@server.tool(description="State-space averaged buck/boost/inverting buck-boost duty, CCM/DCM triangular ripple, stresses and losses; small-ripple model. Loss inputs (Rds(on), Qg, ESR, inductor DCR) come from the person's parts: ask, never invent them.")
 def converter(
     topology: Annotated[str, Field(description="Power stage: buck, boost, or buck_boost (inverting output); a diode unless synchronous=true.")] = "buck",
     synchronous: Annotated[bool, Field(description="True: a synchronous FET replaces the diode (see low_side_resistance, dead_time); below the CCM boundary it acts as diode emulation.")] = False,
@@ -388,6 +388,9 @@ def converter(
         elif capacitance is None:
             result.data["control_to_output_ideal_ccm"] = None
             result.data["control_omission_reason"] = "Supply output_capacitance or target_output_ripple for ideal CCM control coefficients."
+        if voltage_target is None:
+            result.warnings.append("no ripple target: minimum output capacitance not computed. Give target_output_ripple (peak-to-peak, e.g. '20 mV') "
+                                   "to get minimum_output_capacitance and compare it with the capacitor on hand.")
         if capacitance is None:
             result.warnings.append("Output capacitance was not supplied; the ESR ripple limit was checked, but total voltage ripple and the stiff-output assumption remain unverified.")
         result.csv(handle, "converter_intervals.csv", ["interval", "fraction", "inductor_start_A", "inductor_end_A"],
