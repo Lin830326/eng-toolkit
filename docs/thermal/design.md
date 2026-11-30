@@ -185,6 +185,11 @@ until the balance is positive, refused above 3000 K as `input.out_of_range` on `
 relative tolerance 1e-6; otherwise `numerical.no_convergence`). The beta of an ideal gas is `1/T_film` at each trial temperature unless
 `expansion_coefficient` is given. Fluid properties stay inputs (no tables): the film temperature comes back (`film_temperature`) and
 `property_temperature` (optional) is compared with it; more than 10 K apart is a warning to call again with properties at the film temperature.
+Per-face emissivity (round 5): an entry of `faces` may end with `, eps 0.9` (`emissivity 0.9` or `eps=0.9` also read): that face uses its own
+emissivity in `h_rad,i = e_i sigma (Ts^2 + Ta^2)(Ts + Ta)`, the other faces the call's `emissivity`. The call's `emissivity` is needed only when some
+face has none (`input.missing` on `/emissivity` otherwise; the message asks for the finish and says that a coating on plastic can make the outside
+metallic). A value outside 0 < e <= 1 is `input.invalid` on `/faces`. `data.faces` carries each face's `emissivity` and `h_radiation_W_per_m2_K`;
+`h_radiation` is the area-weighted mean. Use it when only some faces of a box are coated or painted.
 Returned: `surface_temperature` (primary), `temperature_rise`, `heat_convection`, `heat_radiation`, `convection_share`, `h_convection` (area-weighted
 mean), `h_radiation`, `h_total`, `film_temperature`, `total_area`, `power_residual`; `data.faces` has Ra, Nu, h, regime and the heat of each face and
 `data.solver` the bracket, the iteration count and the residual. Not modelled (listed in `data.assumptions`): heat spreading in the wall (isothermal

@@ -26,13 +26,14 @@ def test_skill_stays_small_and_keeps_a_short_description():
 def test_skill_carries_the_round_four_rules():
     body = text()
     for phrase in (
-        "surface finish", "0.85 to 0.9", "from memory, typical", "paint", "Cheapest fix first",  # enclosure and emissivity
+        "surface finish", "0.85 to 0.9", "from memory: check the surface", "paint", "list the options",  # enclosure and emissivity
         "footnote", "optimistic at a lower rise",  # catalogue Rth with an unknown quoted rise
         "not a company rule", "both verdicts",  # a datasheet maximum is not the company limit
-        "Do not suggest paste without an insulation plan",  # the pad is the electrical insulation
-        "my arithmetic", "use the tool",  # tool results versus labelled hand arithmetic
-        "junction = sink + P (Rjc + Rcs)",  # the warm-up formula stays
-        'Never write "no fan needed" before the limit',
+        "no paste without an insulation plan",  # the pad is the electrical insulation
+        "my arithmetic",  # labelled hand arithmetic
+        "junction = Tsink(t) + 7 x 3.2",  # the warm-up formula stays
+        'Never write "no fan needed" before limit',
+        "asked before any tool call", "never default plastic to 0.9", ", eps 0.9", "Sealed box with a part inside",  # round 5: finish, per-face emissivity, sealed box
         "convection only", "solve_surface_temperature", "natural_horizontal_plate",
     ):
         assert phrase in body, phrase

@@ -412,6 +412,17 @@ strokes_per_cycle=2 or give an explicit profile". When `rated_torque` or a candi
 below 30 %, a further warning says the margin depends on the stroke assumption. An explicit `profile` makes
 no stroke assumption and gets none of these entries.
 
+Non-lifting mass and holding torque (round 5; UAT H13, an inclined conveyor: 450 kg carried, 180 kg of belt and rollers, 15 deg,
+125 mm drum, 30:1, eta 0.92, friction 208.9 N). Linear models used `load_mass` for the inertia and for the gravity term, so a belt
+that comes back down on the return strand was counted as lifted (running force 1809 N instead of 1351 N, every torque 26 to 73 %
+high). `non_lifting_mass` (0 to `load_mass`; needs `gravity_angle`) takes it out of the gravity term only: `gravity =
+(load_mass - non_lifting_mass) g sin(angle)`. With a slope and no `non_lifting_mass` the tool warns. When `gravity != 0` the result adds the
+holding torque at the motor shaft with the load trying to run back: `T = F_g (r/k) (2 - 1/eta)` (back-driving efficiency, the usual
+approximation; a gearbox locks only when `eta <= 0.5`, so the value is clamped at 0), `T = F_g (r/k) / eta` (conservative) and
+`T = (F_g - F_c)(r/k)(2 - 1/eta)` (Coulomb friction credited, never added). Hand check for the example: 4.35, 5.17 and 3.55 N*m;
+running torque at constant speed 6.12 N*m. The tool does not model a brake: the warning says that a V/f inverter without encoder cannot
+hold zero speed and that the brake size is the person's factor times the accepted value, rounded up to the catalogue size.
+
 Standstill load. A cycle with a dwell must say what the drive holds while stopped, because a zero-load dwell is the
 usual cause of a false pass for an axis without a brake (UAT: a six-station rotary positioning axis, 200 N clamp force at
 0.22 m, 20:1 and 92 %, 50 index moves per minute: without `dwell_load` the RMS torque is 1.947 N*m, a pass with
