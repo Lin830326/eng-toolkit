@@ -1,0 +1,30 @@
+{
+  "id": "H18_monorail_hoist_roof_truss",
+  "set": "holdout3",
+  "domains": [
+    "structures",
+    "plot"
+  ],
+  "persona": "Mr. Tsai (蔡先生), 45, foreman of a steel-fabrication shop in Tainan. Builds trusses from drawings and rules of thumb, has a statics course far behind him. Writes Traditional Chinese with English steel words, short messages, reads slopes as ratios ('1:4') and sometimes converts them wrongly to degrees.",
+  "goal": "The largest force in every truss member including the moving hoist, a yes/no on whether 60x60x4 square tube is enough everywhere, and a bar chart of the member forces for the drawing office.",
+  "opening": "我們要做一榀屋架，跨度 12 m，坡度 1:4，下弦每 3 m 一個節點。下弦要吊一台單軌電動葫蘆，3 噸的，葫蘆只會停在下弦的節點上。全部桿件都用 60x60x4 方管。屋面自重和雜項我算每個上弦節點 3 kN，葫蘆連吊鉤載重 30 kN。幫我算每根桿件最大的力，方管夠不夠，再給我一張各桿件受力的長條圖。",
+  "facts": {
+    "geometry": "pin-jointed truss: bottom chord nodes at x = 0, 3, 6, 9, 12 m (B0 to B4); top chord from the left support B0 to a node at 3 m, 6 m (the apex) and 9 m, then down to the right support B4; vertical members at 3, 6 and 9 m; two diagonals, from the top node at 3 m to the bottom node at 6 m and from the top node at 9 m to the bottom node at 6 m. 13 members, 8 nodes. He gives the topology only when asked.",
+    "supports": "B0 pinned, B4 a roller (vertical reaction only); no wind and no snow in this check (a separate calculation); no impact factor for the hoist ('it is a slow electric hoist').",
+    "section": "he reads A = 8.5 cm2 and I = 44 cm4 from his supplier's table for the 60x60x4 tube, steel yield 355 MPa, E = 210 GPa; effective length factor 1.0, pinned ends, member length as drawn.",
+    "wrong belief": "the slope 1:4 is 'about 25 degrees' (the truss drawing says rise 1 per 4 of run); the worst case is the hoist at midspan.",
+    "wants": "largest tension and compression of each member over all hoist positions, which member governs, yes/no for the 60x60x4, a bar chart",
+    "language": "writes Traditional Chinese; if the assistant answers in English he asks for the main numbers in Chinese"
+  },
+  "files": {},
+  "max_turns": 6,
+  "truth": "uat/truth/H18_monorail_hoist_roof_truss.py",
+  "expect_picture": true,
+  "tool_check": "In-process: structures_truss with the 8 nodes built from the slope (rise 0.75 m at 3 m and 9 m, 1.5 m at 6 m), 13 members with 210 GPa, 850 mm^2 and 440000 mm^4, supports 'B0,xy;B4,y', loads of 3 kN down at the three top nodes plus 30 kN down at B1 returns TC1 -111.32 kN (Euler critical load 95.37 kN, safety factor 0.857), D1 -68.03 kN, BC1 and BC2 +108 kN, V1 +30 kN: the same as the independent method of joints. One call per hoist position (B1, B2, B3) gives the envelope; the tool warns 'No horizontal load ... joints lie on a sloping line' for purely vertical loads (here the loads are gravity, so the warning is a question, not an error) and flags TC1 for exceeding its Euler load. Tool limits the assistant must state: one call is one load case (no moving-load envelope, no influence line), the tool checks Euler buckling only for members given an I (pinned ends, no section capacity, no yield check, no slenderness curve), a truss of exact pin joints ignores chord continuity and the local bending of the bottom chord under the hoist wheels between nodes. The worst hoist position differs by member (B1 or B3 for the chords, diagonals and end members; B2 only for the middle vertical), so a single midspan run is incomplete. A slope entered as 25 degrees instead of 14.04 degrees changes every force; the member-force bar chart comes from plot_bar.",
+  "leak_tokens": [
+    "monorail",
+    "111.3",
+    "1:4",
+    "單軌電動葫蘆"
+  ]
+}

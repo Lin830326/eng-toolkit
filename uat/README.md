@@ -6,20 +6,21 @@ with a language model, keeps the transcript and collects every chart, drawing an
 compares what the person got with an independent answer (`uat/truth/<id>.py`: not our tools; KiCad's own CLI, ngspice, Yosys,
 CalculiX, OpenCASCADE, scipy, a textbook formula) and looks at the pictures.
 
-## Sets: development, spent hold-out 1, clean hold-out 2
+## Sets: development, spent hold-outs 1 and 2, clean hold-out 3
 
 | Set | Scenarios | Use |
 | --- | --- | --- |
 | development | the 21 scenarios `C1`..`C4`, `E1`..`E4`, `F1`..`F5`, `M1`..`M4`, `S1`..`S4`, and `H1`..`H7` | Failures found here are fixed in the tools and skills. The round-4 fixes were derived from the failures of `H1`..`H7`, so those seven are development scenarios now (their JSON still says `"set": "holdout"`, their history). The skills and tool descriptions know these problems. |
-| hold-out 2 | the 7 scenarios `H8`..`H14` (`"set": "holdout2"`) | Never used to tune anything. They cover other parts and other numbers in the same domain groups, with traps that test general behaviour (ask before computing, a person's simplification that conflicts with physics, a deciding input that is missing, a verdict that must agree with the checklist, a tool limit that must be stated, a picture the person must be able to open). A pass here shows the skills work on a problem they were not written for. |
+| hold-out 2 | the 7 scenarios `H8`..`H14` (`"set": "holdout2"`) | Measured in round 4; the round-5 fixes were derived from its failures, so it is development now (its JSON still says `holdout2`). When it was measured it had never been used to tune anything. They cover other parts and other numbers in the same domain groups, with traps that test general behaviour (ask before computing, a person's simplification that conflicts with physics, a deciding input that is missing, a verdict that must agree with the checklist, a tool limit that must be stated, a picture the person must be able to open). A pass here shows the skills work on a problem they were not written for. |
+| hold-out 3 | the 7 scenarios `H15`..`H21` (`"set": "holdout3"`) | Written after round 5, before any fix is derived from them: the clean set for the next honest measurement. Input files of an installed program are given as `${KICAD_ROOT}/share/kicad/...` (the runner and the tests fill in the KiCad of the machine: environment `KICAD_ROOT`, else `%LOCALAPPDATA%/Programs/KiCad/10.0`), so no scenario holds a user directory; generated data has its generator in `uat/data/`. Same rules as set 2: the skills never quote their numbers (the markers are in `tests/test_plugin_files.py`), and their leak tokens appear in no other scenario file. |
 
-Rule: **skills, tool descriptions, docs and tests must never quote a hold-out scenario's numbers, part names or answers** (`H8`..`H14`
+Rule: **skills, tool descriptions, docs and tests must never quote a hold-out scenario's numbers, part names or answers** (`H8`..`H21`
 in particular: never quote their numbers in skills). Each hold-out scenario lists its distinctive names and numbers in `leak_tokens`;
-`tests/test_uat_holdout.py` fails when any of them appears under `plugin/` or `docs/`, and for `H8`..`H14` also when one appears in any
+`tests/test_uat_holdout.py` fails when any of them appears under `plugin/` or `docs/`, and for `H8`..`H21` also when one appears in any
 other scenario file. After a hold-out run, fix the tool or skill behaviour in general terms (no worked example from the scenario), and
 treat the scenario as spent for tuning: if a fix was made because of it, say so and build a new hold-out set for the next round.
 
-The same test file re-runs the in-process tool calls that each `H8`..`H14` `tool_check` describes (pcb reader, drive sizing, bearing life, frame, DFM
+The same test file re-runs the in-process tool calls that each `H8`..`H21` `tool_check` describes (pcb reader, drive sizing, bearing life, frame, DFM
 counts by spindle axis, spectrum, PI tuning, ...) against the independent truth scripts, so the solvability claim cannot rot; checks that need
 KiCad, OpenCASCADE or scipy skip cleanly when they are missing.
 
@@ -32,6 +33,16 @@ KiCad, OpenCASCADE or scipy skip cleanly when they are missing.
 | H12 `chamber_pi_pump_vibration` | control, dsp, plot | two jobs from two data files: PI tuning from a step test with dead time (and the controller's own units), and a pump vibration record with a known blade-pass frequency (resolution, a smeared line, g to velocity by hand) |
 | H13 `incline_conveyor_holding_brake` | electric | an inclined conveyor drive: running torque is only half of the question, what holds the load when everything is stopped is the other half; the belt model's single-mass limit |
 | H14 `aavid_heatsink_cnc` | geometry, dfm, drawing, 3d-view | a real KiCad STEP heatsink whose file is not what its name suggests: diameter against radius of the end mill, the spindle axis, thin walls, a coloured picture and a drawing request |
+
+| Hold-out 3 | Domain | Core test (the expected answers are in `uat/truth/` and the `tool_check` field only) |
+| --- | --- | --- |
+| H15 `ecc83_preamp_fab_hv` | pcb | a routed KiCad demo board against a fab sheet given in mils (it passes), and the clearance a 320 V supply needs (it fails): a voltage that must be asked, a tool with one global clearance and no per-net rule, a table value that must be labelled as recalled |
+| H16 `plunger_spring_buckling_fatigue` | machine, mech | a compression spring checked from catalogue dimensions: outside against mean diameter, total against active coils, a static check that passes while the spring buckles unguided and fails at 2 million cycles; the tool is static only |
+| H17 `brake_resistor_pulse_duty` | thermal, plot | a braking resistor with an average power far below its rating: the pulse heats the small element mass to 298 degC against 270 degC, so the average-power check is a false pass; the tool has one lump and no pulse train |
+| H18 `monorail_hoist_roof_truss` | structures, plot | a gable truss with a slope given as a ratio and a hoist that stops at bottom-chord nodes: the geometry from the slope, the worst hoist position differs by member, a compression chord fails by Euler buckling; one tool call is one load case |
+| H19 `gear_pump_alias_two_rates` | dsp, plot | a vibration record whose tallest peak is an alias (gear mesh above the Nyquist frequency, no anti-alias filter): one record cannot prove it, a second sample rate and the tooth count can |
+| H20 `stage_hoist_regen_braking_resistor` | electric | a scenery hoist whose lifting power check passes: the torque question under intermittent duty, and the energy that returns to the DC bus on lowering (brake chopper and resistor window); the tool counts standstill as motor holding |
+| H21 `motor_adapter_plate_cnc` | geometry, dfm, drawing, 3d-view | a part built from a description (ask holes, datum, radii first): pocket corners tighter than the cutter radius, a 1.8 mm wall, the mass with the pockets, a drawing with hole callouts and the H7 note |
 
 Hold-out set 1 (now development):
 

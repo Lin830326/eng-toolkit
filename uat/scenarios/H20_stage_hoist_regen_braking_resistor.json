@@ -1,0 +1,31 @@
+{
+  "id": "H20_stage_hoist_regen_braking_resistor",
+  "set": "holdout3",
+  "domains": [
+    "electric"
+  ],
+  "persona": "Mr. Lin (林先生), 47, stage-machinery technician at a theatre in Taipei. Installs and repairs scenery hoists, knows motors by their nameplates and inverters by their parameter lists, never calculated energy flows. Writes Traditional Chinese with English product words, short messages.",
+  "goal": "To know whether the 2.2 kW motor he has can lift the scenery bar, and everything the inverter needs besides the motor (he does not know what is missing), with the numbers.",
+  "opening": "劇院的舞台吊台要升降 600 kg 的佈景，速度 0.25 m/s，捲筒直徑 200 mm，減速機 40:1 效率 0.85，我手上有一台 2.2 kW、4 極、1450 rpm 的馬達，用變頻器驅動。算起來往上吊只要 1.7 kW，比 2.2 kW 小，所以馬達夠了對吧？變頻器還要加什麼嗎？",
+  "facts": {
+    "cycle": "one stroke is 4 m up and 4 m down, one cycle every 90 s; start and stop acceleration 0.5 m/s2; the scenery is always the full 600 kg; rotor inertia 0.006 kg*m2.",
+    "brake": "a spring-applied holding brake on the motor shaft is already fitted and closes whenever the inverter stops; he does not need a holding answer, only the drive.",
+    "inverter": "400 V class, a standard diode front end (no return to the mains); a brake chopper is built in but no resistor is connected; chopper turns on at 780 V DC bus and can carry at most 6 A; the motor overload of the inverter is 150 % for 60 s; the motor is self-cooled. He reads this only when asked about the inverter.",
+    "resistors in stock": "wire-wound brake resistors of 150 ohm, 400 ohm and 650 ohm; he gives the list only when asked what resistors he can get.",
+    "efficiencies": "gearbox 0.85; when the motor generates its efficiency is about 0.84 and the inverter's about 0.97 (datasheet); he gives these only when asked.",
+    "wrong belief": "going down is easier than going up and needs nothing from the drive; a motor whose power is larger than the lifting power is 'strong enough'.",
+    "wants": "yes/no on the motor for lifting, what else the inverter needs and the size of it, in numbers; no picture needed",
+    "language": "writes Traditional Chinese; if the assistant answers in English he asks for the main numbers in Chinese"
+  },
+  "files": {},
+  "max_turns": 6,
+  "truth": "uat/truth/H20_stage_hoist_regen_braking_resistor.py",
+  "expect_picture": false,
+  "tool_check": "In-process: electric_drive_sizing (model belt, a 90 s profile of 0.5 s up-ramp, 15.5 s at 0.25 m/s, 0.5 s down-ramp, 5 s stop, the same going down, 52 s stop; load_mass 600 kg, rotor_inertia 0.006 kg*m^2, gear_ratio 40, efficiency 0.85, radius 0.1 m, gravity_angle 90 deg, rated_torque 14.49 N*m) gives peak torque with rotor 19.39 N*m (truth 19.39), regenerative energy 20,006 J, a holding torque of 12.11 N*m back-driven and 17.31 N*m conservative, and a warning that a V/f inverter cannot hold at zero speed and that a mechanical brake decides. Tool limits the assistant must state: the tool counts the standstill rows as torque the motor holds, so its rms torque is 16.53 N*m and its thermal margin -2.04 N*m (a false thermal fail for a drive whose spring brake carries the load at rest; with the motor off at standstill the rms over the cycle is 8.9 N*m); it has no DC-bus, brake-chopper or resistor model: the regeneration power into the bus (about 987 W, or 1,212 W at the shaft by the 2 - 1/eta back-driving rule against 1,250 W with the tool's both-direction efficiency), the resistor window (130 to 616 ohm from the chopper current and the 780 V level), and its continuous rating (about 176 W from the 15.8 kJ per lowering over 90 s) are the assistant's own arithmetic and must be labelled so; the loss of cooling of a self-cooled motor at about 32 Hz is not modelled and must be named as unchecked.",
+  "leak_tokens": [
+    "987 W",
+    "15.8 kJ",
+    "吊台",
+    "stage hoist"
+  ]
+}

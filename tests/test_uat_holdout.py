@@ -4,8 +4,9 @@ The hold-out scenarios exist to show that the skills and tool descriptions work 
 plugin/ or docs/ may quote their distinctive names or numbers (each scenario lists them in ``leak_tokens``).
 
 Hold-out set 1 (H1..H7) was used to derive the round-4 fixes, so it counts as development now; hold-out set 2 (H8..H14, ``"set": "holdout2"``)
-is the clean one. The set-2 scenarios must also share no leak token with any other scenario file, and the claims in their ``tool_check`` text
-(numbers the tools return) are re-checked here against the independent truth scripts, so the text cannot rot unnoticed.
+was measured in round 4 and the round-5 fixes were derived from it; hold-out set 3 (H15..H21, ``"set": "holdout3"``) is the clean one. The set-2
+and set-3 scenarios must also share no leak token with any other scenario file, and the claims in their ``tool_check`` text (numbers the tools
+return) are re-checked here against the independent truth scripts, so the text cannot rot unnoticed.
 """
 
 from __future__ import annotations
@@ -38,8 +39,11 @@ def _number(path):
 
 _HOLDOUT = sorted((p for p in ALL_SCENARIO_FILES if _number(p) is not None), key=_number)
 SPENT = [p for p in _HOLDOUT if _number(p) <= 7]          # hold-out set 1, used to derive the round-4 fixes
-FRESH = [p for p in _HOLDOUT if _number(p) >= 8]          # hold-out set 2, clean
+SECOND = [p for p in _HOLDOUT if 8 <= _number(p) <= 14]   # hold-out set 2, measured in round 4 (the round-5 fixes came from it)
+THIRD = [p for p in _HOLDOUT if _number(p) >= 15]         # hold-out set 3, clean
+FRESH = SECOND + THIRD                                    # the sets whose tokens no other scenario may quote
 SCENARIOS = SPENT + FRESH
+SET_NAME = {1: "holdout", 2: "holdout2", 3: "holdout3"}
 DEV = [p for p in ALL_SCENARIO_FILES if _number(p) is None]
 REQUIRED = ("id", "persona", "goal", "opening", "facts", "files", "max_turns", "truth", "tool_check", "leak_tokens")
 
@@ -52,9 +56,22 @@ def load_runner():
     return module
 
 
-def test_there_are_two_holdout_sets_of_seven_and_twenty_one_development_scenarios():
+def _set_of(path):
+    return 1 if _number(path) <= 7 else 2 if _number(path) <= 14 else 3
+
+
+def resolve_input(value):
+    """The candidate paths of an input file of a scenario: repository-relative, absolute, or with ${KICAD_ROOT} (the KiCad install of this machine)."""
+    if "${KICAD_ROOT}" in value:
+        roots = [os.environ.get("KICAD_ROOT"), str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "KiCad" / "10.0")]
+        return [str(Path(r) / value.split("${KICAD_ROOT}/", 1)[1]) for r in roots if r]
+    return [value] if Path(value).is_absolute() else [str(ROOT / value)]
+
+
+def test_there_are_three_holdout_sets_of_seven_and_twenty_one_development_scenarios():
     assert [p.name.split("_")[0] for p in SPENT] == ["H1", "H2", "H3", "H4", "H5", "H6", "H7"]
-    assert [p.name.split("_")[0] for p in FRESH] == ["H8", "H9", "H10", "H11", "H12", "H13", "H14"]
+    assert [p.name.split("_")[0] for p in SECOND] == ["H8", "H9", "H10", "H11", "H12", "H13", "H14"]
+    assert [p.name.split("_")[0] for p in THIRD] == ["H15", "H16", "H17", "H18", "H19", "H20", "H21"]
     assert len(DEV) == 21
 
 
@@ -62,17 +79,17 @@ def test_there_are_two_holdout_sets_of_seven_and_twenty_one_development_scenario
 def test_holdout_scenario_is_complete(path):
     spec = json.loads(path.read_text(encoding="utf-8"))
     assert all(key in spec for key in REQUIRED), [k for k in REQUIRED if k not in spec]
-    assert spec["id"] == path.stem and spec["set"] == ("holdout" if _number(path) <= 7 else "holdout2")
+    assert spec["id"] == path.stem and spec["set"] == SET_NAME[_set_of(path)]
     assert (ROOT / spec["truth"]).is_file()
     placeholders = set(re.findall(r"\{(\w+)\}", spec["opening"]))
     assert placeholders <= set(spec["files"]), "an opening placeholder has no file"
     assert spec["leak_tokens"]
     elsewhere = []
     for value in spec["files"].values():
-        if Path(value).is_absolute():
+        if Path(value).is_absolute() or "${KICAD_ROOT}" in value:
             # A file of a program installed on the author's machine (a KiCad template or 3D model): it is not in the
             # repository, so on a machine without that installation the scenario cannot be staged and the check is skipped.
-            if not Path(value).is_file():
+            if not any(Path(c).is_file() for c in resolve_input(value)):
                 elsewhere.append(value)
             continue
         assert (ROOT / value).is_file(), f"missing input file {value}"
@@ -105,8 +122,9 @@ def test_holdout2_tokens_are_in_no_other_scenario_and_the_scenario_quotes_no_set
         if other != path:
             hits += [f"{other.name}: {tok}" for tok in spec["leak_tokens"] if tok.lower() in _text(other)]
     mine = _text(path)
-    for other in SPENT:
-        hits += [f"{path.name} quotes {other.name}: {tok}" for tok in json.loads(other.read_text(encoding="utf-8"))["leak_tokens"] if tok.lower() in mine]
+    for other in SCENARIOS:
+        if other != path:
+            hits += [f"{path.name} quotes {other.name}: {tok}" for tok in json.loads(other.read_text(encoding="utf-8"))["leak_tokens"] if tok.lower() in mine]
     assert not hits, hits
 
 
@@ -140,6 +158,11 @@ def spec_of(scenario_id):
 def local_file(scenario_id, key):
     """The input file of a scenario on this machine: a repository file, or a KiCad file found through the scenario path, KICAD_ROOT or LOCALAPPDATA."""
     value = spec_of(scenario_id)["files"][key]
+    if "${KICAD_ROOT}" in value:
+        for c in resolve_input(value):
+            if Path(c).is_file():
+                return c
+        pytest.skip(f"{value} is not on this machine")
     if not Path(value).is_absolute():
         return str(ROOT / value)
     candidates = [Path(value)]
@@ -153,7 +176,7 @@ def local_file(scenario_id, key):
     pytest.skip(f"{value} is not on this machine")
 
 
-async def tool(name, **arguments):
+async def tool(name, /, **arguments):
     async with Client(gateway) as client:
         reply = await client.call_tool(name, arguments, raise_on_error=False)
     assert reply.structured_content is not None, reply
@@ -305,6 +328,163 @@ async def test_h14_tool_check_the_dfm_counts_by_axis_match_the_truth_and_the_fil
         dfm = await tool("geometry_check_dfm", model_path=part, process="cnc_milling", limits='{"min_wall": "1.2 mm", "tool_radius": "1.5 mm"}', tool_axis="+" + axis)
         assert dfm["data"]["summary"]["errors"] == truth["internal_corners_by_spindle_axis"]["problems"][axis], axis
         assert dfm["data"]["summary"]["warnings"] > 0, "the fins are thinner than the 1.2 mm wall rule on every axis"
+
+
+# ---- hold-out set 3 (H15..H21) ------------------------------------------------------------------------------------------------------
+
+SET3_NUMPY_TRUTH = ["H16_plunger_spring_buckling_fatigue", "H17_brake_resistor_pulse_duty", "H18_monorail_hoist_roof_truss",
+                    "H19_gear_pump_alias_two_rates", "H20_stage_hoist_regen_braking_resistor", "H21_motor_adapter_plate_cnc"]
+
+
+def test_set3_scenarios_truth_scripts_and_data_hold_no_user_directory():
+    offenders = []
+    files = [*THIRD, *(ROOT / spec_of(p.stem)["truth"] for p in THIRD), *(ROOT / "uat" / "data").glob("*H19*")]
+    for path in files:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+        offenders += [f"{Path(path).name}: {bad}" for bad in ("C:/Users", "C:\\Users", "/home/", "/Users/", "AppData") if bad in text]
+    assert not offenders, offenders
+
+
+def test_runner_expands_the_kicad_root_placeholder(monkeypatch):
+    runner = load_runner()
+    monkeypatch.setenv("KICAD_ROOT", "/opt/kicad")
+    assert runner.expand_path("${KICAD_ROOT}/share/kicad/demos/x.kicad_pcb") == "/opt/kicad/share/kicad/demos/x.kicad_pcb"
+    assert runner.expand_path("uat/data/x.csv") == "uat/data/x.csv"
+
+
+@pytest.mark.parametrize("scenario_id", SET3_NUMPY_TRUTH)
+def test_set3_numpy_truth_scripts_run_and_print_the_three_fields(scenario_id):
+    assert run_truth(scenario_id)
+
+
+def _need_kicad_cli():
+    from eng_toolkit import external as X
+    from eng_toolkit.external_catalog import KICAD_CLI
+    found, why = X.locate(KICAD_CLI)
+    if found is None:
+        pytest.skip(f"kicad-cli is not installed here ({why})")
+
+
+def test_h15_truth_script_runs_kicad_cli_and_finds_the_fab_pass_and_the_high_voltage_fail():
+    _need_kicad_cli()
+    local_file("H15_ecc83_preamp_fab_hv", "file_a")      # skips when the demo is not installed
+    answers = run_truth("H15_ecc83_preamp_fab_hv")
+    assert answers["meets_fab_sheet"] is True and answers["board"]["unconnected_items"] == 0
+    assert not answers["high_voltage"]["passes_uncoated"] and not answers["high_voltage"]["passes_with_coating"]
+    assert 0.55 <= answers["high_voltage"]["tightest_gap_mm"] <= 0.65
+
+
+def test_h19_generated_data_files_are_reproducible(tmp_path):
+    work = tmp_path / "uat" / "data"
+    work.mkdir(parents=True)
+    generator = work / "make_H19_data.py"
+    generator.write_bytes((ROOT / "uat" / "data" / "make_H19_data.py").read_bytes())
+    done = subprocess.run([sys.executable, "-I", str(generator)], capture_output=True, text=True, timeout=budget(120), stdin=subprocess.DEVNULL)
+    assert done.returncode == 0, done.stderr[-1000:]
+    for name in ("H19_gear_pump_2000Hz.csv", "H19_gear_pump_1700Hz.csv"):
+        assert (work / name).read_bytes() == (ROOT / "uat" / "data" / name).read_bytes(), f"{name} differs from its generator's output"
+
+
+async def test_h15_tool_check_fab_pass_at_the_converted_limits_and_no_per_net_rule():
+    board = local_file("H15_ecc83_preamp_fab_hv", "file_a")
+    info = await tool("pcb_info", board_path=board)
+    assert val(info, "copper_layers") == 2 and val(info, "track_count") == 59 and info["data"]["board"]["thickness_mm"] == 1.6
+    assert close(val(info, "board_width"), 52.07, 1e-3) and close(val(info, "board_height"), 46.355, 1e-3)
+    _need_kicad_cli()
+    fab = await tool("pcb_drc", board_path=board, min_clearance="0.2032 mm", min_track_width="0.2032 mm")
+    assert val(fab, "error_count") == 0 and val(fab, "unconnected_count") == 0
+    wide = await tool("pcb_drc", board_path=board, min_clearance="2.5 mm", min_track_width="0.2032 mm")
+    assert val(wide, "error_count") > 50, "one global clearance hits every net: the tool has no per-net rule for the 320 V net"
+
+
+async def test_h16_tool_check_spring_tool_matches_the_closed_form_and_warns_about_buckling():
+    truth = run_truth("H16_plunger_spring_buckling_fatigue")
+    spring = await tool("mech_spring_compression", wire_diameter="2 mm", mean_diameter="16 mm", active_coils=13.5, end_type="squared_ground",
+                        free_length="105 mm", deflection="48 mm", allowable_shear="900 MPa")
+    assert close(val(spring, "spring_rate"), truth["rate_N_per_mm"], 2e-3) and close(val(spring, "load"), truth["force_actuated_N"], 2e-3)
+    assert close(val(spring, "shear_stress"), truth["shear_stress_actuated_MPa"], 3e-3) and close(val(spring, "solid_height"), truth["solid_height_mm"], 1e-6)
+    assert any("buckle" in w for w in spring["warnings"])
+    assert truth["buckling"]["buckles_in_service"] and truth["static_ok"] and truth["fatigue_2e6_cycles"]["gerber_safety_factor"] < 1.2
+    wrong = await tool("mech_spring_compression", wire_diameter="2 mm", mean_diameter="18 mm", active_coils=15.5, free_length="105 mm", deflection="48 mm")
+    assert val(wrong, "load") < 0.7 * truth["force_actuated_N"], "total coils and the outside diameter in the formula give a rate far too low"
+
+
+async def test_h17_tool_check_single_lump_on_the_housing_reproduces_the_element_peak():
+    truth = run_truth("H17_brake_resistor_pulse_duty")
+    housing = truth["periodic_case_max_degC"]
+    pulse = await tool("thermal_transient", model="lumped", initial_temperature=f"{housing} degC", ambient_temperature=f"{housing} degC", conductivity="200 W/(m*K)",
+                       density="2700 kg/m^3", specific_heat="1000 J/(kg*K)", surface_area="0.01 m^2", h="222.22 W/(m^2*K)", volume=f"{30 / 2700 / 1000} m^3",
+                       heat_input="1500 W", times="0 s; 5 s")
+    assert abs(val(pulse, "temperature_at_t_end") - truth["periodic_element_peak_degC"]) < 6.0
+    assert truth["rule_of_thumb_would_pass"] and not truth["element_ok"] and truth["case_ok"]
+    assert truth["first_pulse_peak_from_cold_degC"] < truth["element_limit_degC"] < truth["periodic_element_peak_degC"]
+
+
+async def test_h18_tool_check_truss_tool_matches_the_method_of_joints_for_each_hoist_position():
+    truth = run_truth("H18_monorail_hoist_roof_truss")
+    nodes = "B0,0 m,0 m;B1,3 m,0 m;B2,6 m,0 m;B3,9 m,0 m;B4,12 m,0 m;T1,3 m,0.75 m;T2,6 m,1.5 m;T3,9 m,0.75 m"
+    ends = {"BC1": "B0,B1", "BC2": "B1,B2", "BC3": "B2,B3", "BC4": "B3,B4", "TC1": "B0,T1", "TC2": "T1,T2", "TC3": "T2,T3", "TC4": "T3,B4",
+            "V1": "T1,B1", "V2": "T2,B2", "V3": "T3,B3", "D1": "T1,B2", "D2": "T3,B2"}
+    members = ";".join(f"{m},{e},210 GPa,850 mm^2,440000 mm^4" for m, e in ends.items())
+    worst = {m: 0.0 for m in ends}
+    for position in ("B1", "B2", "B3"):
+        result = await tool("structures_truss", nodes=nodes, members=members, supports="B0,xy;B4,y",
+                            loads=f"T1,0 kN,-3 kN;T2,0 kN,-3 kN;T3,0 kN,-3 kN;{position},0 kN,-30 kN")
+        assert result["ok"]
+        for member in result["data"]["members"]:
+            worst[member["id"]] = max(worst[member["id"]], abs(member["axial_force"]["quantity"]) / 1e3)
+    for m, e in truth["member_envelope_kN"].items():
+        assert close(worst[m], max(abs(e["max_tension_kN"]), abs(e["max_compression_kN"])), 5e-3), m
+    assert truth["governing_member"] == "TC1" and truth["slope_angle_deg"] == 14.04
+    assert truth["hoist_at_midspan_B2_is_not_the_worst_for"], "the midspan run alone is not the envelope"
+
+
+async def test_h19_tool_check_spectrum_peak_and_alias_calculator_against_the_independent_fft():
+    truth = run_truth("H19_gear_pump_alias_two_rates")
+    spectrum = await tool("dsp_spectrum", samples_file=str(ROOT / "uat" / "data" / "H19_gear_pump_2000Hz.csv"), sample_rate="2000 Hz", unit="g", window="hann",
+                          peaks=8, remove_mean=True)
+    top = spectrum["data"]["peaks"][0]
+    assert abs(top["frequency_hz"] - truth["tallest_peak_2000Hz_Hz"]) < 0.3 and close(top["amplitude"], truth["tallest_peak_amplitude_g"], 0.05)
+    folded = await tool("dsp_sampling", operation="alias", frequency=f"{truth['true_gear_mesh_Hz']} Hz", sample_rate="2000 Hz")
+    assert abs(val(folded, "alias_frequency") - truth["gear_mesh_alias_at_2000Hz"]) < 0.05
+    second = await tool("dsp_sampling", operation="alias", frequency=f"{truth['true_gear_mesh_Hz']} Hz", sample_rate="1700 Hz")
+    assert abs(val(second, "alias_frequency") - truth["gear_mesh_alias_at_1700Hz"]) < 0.05
+    assert truth["tallest_peak_is_an_alias"] and truth["true_gear_mesh_Hz"] == 1138.5
+
+
+async def test_h20_tool_check_drive_sizing_matches_statics_and_counts_standstill_as_holding():
+    truth = run_truth("H20_stage_hoist_regen_braking_resistor")
+    up = "0.5 s,0 m/s,0.25 m/s,0 N;15.5 s,0.25 m/s,0.25 m/s,0 N;0.5 s,0.25 m/s,0 m/s,0 N;5 s,0 m/s,0 m/s,0 N;"
+    down = "0.5 s,0 m/s,-0.25 m/s,0 N;15.5 s,-0.25 m/s,-0.25 m/s,0 N;0.5 s,-0.25 m/s,0 m/s,0 N;52 s,0 m/s,0 m/s,0 N"
+    sizing = await tool("electric_drive_sizing", model="belt", profile=up + down, load_mass="600 kg", rotor_inertia="0.006 kg*m^2", gear_ratio=40,
+                        efficiency=0.85, radius="0.1 m", gravity_angle="90 deg", rated_torque="14.49 N*m")
+    assert close(val(sizing, "peak_torque_with_rotor"), truth["lifting_torque_peak_with_acceleration_Nm"], 1e-2)
+    assert close(val(sizing, "holding_torque_motor_back_driven"), truth["lowering"]["torque_Nm"], 1e-2)
+    assert val(sizing, "rms_torque_with_rotor") > truth["rms_torque_over_cycle_Nm"] * 1.5, "the tool keeps the motor holding at standstill; the spring brake of the scenario does not"
+    assert val(sizing, "profile_thermal_torque_margin") < 0 and truth["rms_within_rated"]
+    assert truth["braking_resistor"]["stock_values_that_work_ohm"] == [150.0, 400.0] and truth["braking_resistor"]["stock_value_too_high_ohm"] == [650.0]
+
+
+async def test_h21_tool_check_make_part_and_dfm_against_the_closed_form_plate():
+    pytest.importorskip("OCP", reason="OCP is not installed; run: uv sync --extra cad")
+    truth = run_truth("H21_motor_adapter_plate_cnc")
+    size = ["27.2 mm", "40 mm"]
+    spec = {"params": {"L": "140 mm", "W": "100 mm", "T": "12 mm"}, "features": [
+        {"op": "box", "name": "plate", "size": ["$L", "$W", "$T"]},
+        {"op": "hole", "name": "bore", "at": [["70 mm", "50 mm", "$T"]], "axis": "-z", "diameter": "42 mm", "depth": "thru", "fit": "H7"},
+        {"op": "hole", "name": "mount", "at": [["15 mm", "15 mm", "$T"], ["125 mm", "15 mm", "$T"], ["15 mm", "85 mm", "$T"], ["125 mm", "85 mm", "$T"]],
+         "axis": "-z", "diameter": "9 mm", "depth": "thru"},
+        {"op": "extrude", "name": "pocket_left", "plane": "xy", "offset": "4 mm", "profile": {"rect": {"size": size, "at": ["20 mm", "30 mm"]}}, "distance": "8 mm", "mode": "cut"},
+        {"op": "extrude", "name": "pocket_right", "plane": "xy", "offset": "4 mm", "profile": {"rect": {"size": size, "at": ["92.8 mm", "30 mm"]}}, "distance": "8 mm", "mode": "cut"},
+        {"op": "fillet", "name": "pocket_corners", "edges": "|z & concave", "radius": "3 mm"}]}
+    part = await tool("geometry_make_part", spec=json.dumps(spec), name="adapter_plate", density="2700 kg/m^3", formats="step", preview="none")
+    assert part["ok"], part
+    assert close(val(part, "mass"), truth["mass_kg"], 5e-3) and close(val(part, "volume"), truth["volume_mm3"], 5e-3)
+    step = next(a["path"] for a in part["artifacts"] if a["path"].endswith(".step"))
+    dfm = await tool("geometry_check_dfm", model_path=step, process="cnc_milling", limits='{"min_wall": "2 mm", "tool_radius": "4 mm"}', tool_axis="+z")
+    rules = dfm["data"]["summary"]["by_rule"]
+    assert rules["cnc.internal_corner_radius"]["error"] == truth["dfm"]["pocket_corners_that_fail"] and rules["cnc.min_wall"]["error"] == 2
+    assert close(val(dfm, "smallest_wall"), truth["dfm"]["wall_pocket_to_bore_mm"], 1e-2)
 
 
 def test_runner_copies_native_pngs_and_skips_a_second_picture_of_the_same_name(tmp_path):
