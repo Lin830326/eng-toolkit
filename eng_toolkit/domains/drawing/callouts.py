@@ -12,7 +12,8 @@ declared intent of ``features.json`` adds only the fit and the thread, and only 
   entry (the viewing direction points the way the hole was drilled).  A group no requested view looks along is not
   called out and the result says which view to add.
 * In that view the holes are positioned by ordinate dimensions from the view's datum, the lower left corner of the
-  visible geometry: one ordinate per distinct coordinate, plus 0 for the datum.
+  visible geometry: one ordinate per distinct coordinate.  The datum itself gets no ordinate: a "0" is a dimension that
+  tells nothing, and a hole on the datum edge has a distance of 0, which is not drawn either.
 """
 
 from __future__ import annotations
@@ -70,7 +71,7 @@ class CalloutPlan:
 class OrdinatePlan:
     axis: Literal["x", "y"]
     value: float  # view coordinate of the hole centres (mm)
-    anchor: Vec2  # a hole centre with that coordinate, or the datum corner: where the extension line starts
+    anchor: Vec2  # a hole centre with that coordinate: where the extension line starts
 
 
 @dataclass(frozen=True)
@@ -218,7 +219,6 @@ def _ordinates(p: Projection, centres: list[Vec2], warnings: list[str]) -> tuple
                 f"dimensioned legibly; no {axis} ordinates are drawn there (the hole positions are in data.callouts)"
             )
             continue
-        out.append(OrdinatePlan(axis, datum[index], datum))  # type: ignore[arg-type]
         out += [OrdinatePlan(axis, value, anchors[value]) for value in values]  # type: ignore[arg-type]
     return tuple(out)
 

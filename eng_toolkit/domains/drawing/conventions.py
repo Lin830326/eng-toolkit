@@ -121,5 +121,3 @@ STATUS_HEIGHT_MM = 3.0
 CELL_PAD_MM = 1.5
 MIN_TEXT_HEIGHT_MM = 2.0
 MIN_WIDTH_FACTOR = 0.4
-LATIN_EM = 0.62  # average advance of a Latin character, in text heights
-WIDE_EM = 1.0  # a full-width (CJK) character

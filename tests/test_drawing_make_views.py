@@ -120,7 +120,7 @@ def test_defaults_choose_a4_at_one_to_one_and_report_the_numbers(probe):
     assert r.ok, r.error
     assert r.provenance.engine == "eng_toolkit.drawing.make_views"
     assert r.value == r.values["scale"] and r.value.unit == "dimensionless" and r.value.quantity == 1.0
-    assert r.values["view_count"].quantity == 3 and r.values["dimension_count"].quantity == 7  # 3 overall + 4 ordinates
+    assert r.values["view_count"].quantity == 3 and r.values["dimension_count"].quantity == 5  # 3 overall + 2 ordinates (x and y of the hole; the datum gets none)
     assert r.values["callout_count"].quantity == 1
     assert (r.values["sheet_width"].quantity, r.values["sheet_height"].quantity) == (297.0, 210.0)
     assert r.values["sheet_width"].unit == "millimeter"
