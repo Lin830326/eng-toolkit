@@ -15,7 +15,7 @@ import os
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -40,7 +40,7 @@ TOOL_NAMES: tuple[str, ...] = ("make_views", "read", "convert")
 FORMATS: tuple[str, ...] = ("dxf", "pdf", "svg", "png")
 COVERAGE = (
     "dimensions: overall size, hole callouts and hole ordinates, all measured from the geometry (fit and thread only from a bound features file); "
-    "not: tolerances, counterbores, countersinks, centre lines, features on inclined faces"
+    "not: tolerances, counterbores, countersinks, centre lines, features on inclined faces; ordinates have no 0 label, their datum is in data.assumptions"
 )
 INVENTORY_FACE_LIMIT = 3000  # a model with more faces gets no hole callouts: the hole search would take too long
 DETERMINISM = (
@@ -80,7 +80,7 @@ class _Holes:
     features: dict[str, Any] = field(default_factory=lambda: {"given": False, "status": "not given"})
 
 
-def _plan_holes(job: JobHandle, solid: brep.Solid, projections: list[brep.Projection], features_path: str) -> _Holes:
+def _plan_holes(job: JobHandle, solid: brep.Solid, projections: list[brep.Projection], features_path: str, ordinates: bool = True) -> _Holes:
     """The holes of the model (from the geometry), the declared intent that belongs to this exact file, and the callout plan."""
     out = _Holes()
     model_hash = job.input_files[-1].sha256
@@ -120,7 +120,40 @@ def _plan_holes(job: JobHandle, solid: brep.Solid, projections: list[brep.Projec
     if not holes and solid.solids == 0:
         out.warnings.append("No holes can be found in a model without a closed solid, so there are no hole callouts or ordinates")
     out.plan = K.plan(K.group_holes(holes, bound), projections)
+    if not ordinates:  # callouts only: the hole positions stay in data.callouts
+        out.plan = replace(out.plan, views=tuple(replace(v, ordinates=()) for v in out.plan.views))
     out.warnings += out.plan.warnings
+    return out
+
+
+def _checked_against_dxf(drawing: S.Drawing) -> S.Drawing:
+    """The drawing with the overlaps of the texts the DXF really holds added to its layout warnings.
+
+    ``sheet.compose`` checks the text positions it predicts for the renderer; the positions in the DXF are what a viewer
+    draws.  A sentence the first check already made is not repeated.
+    """
+    found = S.find_overlaps(S.frames(drawing, dxf.dimension_texts(drawing)), drawing)
+    return replace(drawing, warnings=drawing.warnings + tuple(w for w in found if w not in drawing.warnings))
+
+
+def _assumptions(solid: brep.Solid, mode: str, drawing: S.Drawing) -> list[str]:
+    """What the layout takes for granted, so that nobody has to find it by trying."""
+    out = [
+        "Overall dimensions are the size of the bounding box of the projected visible geometry of the first requested view that shows the axis",
+    ]
+    if solid.solids > 1:
+        out.append(
+            f"The model holds {solid.solids} solids: the views, the overall dimensions, the scale and the ordinate datum use the bounding box of all of them, "
+            "so a part that sticks out (a pin, a boss, a fitted component) lengthens every overall size and moves the datum; "
+            "export the body alone from the CAD system if the drawing is of the body"
+        )
+    if drawing.ordinates:
+        out.append(
+            "Ordinates are measured from the lower left corner of the visible geometry of the view they are in (the datum, "
+            "the bounding box of the projected model, not of one feature or solid); no 0 is drawn at the datum"
+        )
+    if mode == "callouts_only":
+        out.append("dimensions=callouts_only prints no overall size and no ordinate: the hole positions are in data.callouts (entry_points_mm, model coordinates)")
     return out
 
 
@@ -143,20 +176,16 @@ def _callout_row(c: S.PlacedCallout) -> dict[str, Any]:
 
 
 MAKE_VIEWS_DESCRIPTION = (
-    "Make an engineering drawing of a 3D model (.step .stp .iges .igs .brep): orthographic views with hidden lines "
-    "removed exactly, on an ISO 5457 sheet with frame and title block, one overall dimension per model axis (true size at "
-    "any scale), hole callouts (Ø10 THRU, 4× Ø6.6 THRU, Ø5 DEEP 8, found from the geometry, one per group of equal holes) "
-    "with ordinates for their positions, and your notes. Writes drawing.dxf (R2018, millimetres, the source) and drawing.pdf "
-    "(vector, true scale); formats adds drawing.svg (vector, own writer) and drawing.png (the PDF rasterised, greyscale, "
-    "150 dpi or less). PDF, SVG and PNG have no text layer: the DXF holds the text. "
-    f"views: comma list of {', '.join(S.VIEW_NAMES)} (at most 7, no repeats). projection: third_angle (default) or first_angle. "
-    f"sheet: auto or {', '.join(S.SHEETS)} (landscape). scale: auto or {', '.join(S.scale_text(s) for s in S.SCALES)}; auto "
-    "takes the largest standard scale and then the smallest sheet at which the views, their dimension rows and the title "
-    "block fit, and enlarges small parts. dimensions: auto (overall size plus hole callouts and ordinates), overall (X, Y and "
-    "Z once each) or none. features_path: the features.json of geometry_make_part; its fit (H7) and thread appear in the "
-    "callout only when its step_sha256 equals the sha256 of this model file, otherwise a warning and nothing is printed. The "
-    "title block always says UNREVIEWED. Not a complete manufacturing drawing: no tolerances, centre lines, counterbores or "
-    f"countersinks. Needs the optional drawing engine ({install_hint('ezdxf')}); png also needs {install_hint('pypdfium2')}."
+    "Engineering drawing of a 3D model (.step .stp .iges .igs .brep): orthographic views with hidden lines removed exactly, "
+    "ISO 5457 sheet with frame and title block, overall dimensions (true size), hole callouts (Ø10 THRU, 4× Ø6.6 THRU) with "
+    "ordinates, notes. Writes drawing.dxf (R2018, mm) and drawing.pdf; formats adds svg and png (no text layer: "
+    "the DXF holds it). "
+    f"views: comma list of {', '.join(S.VIEW_NAMES)}. projection: third_angle (default) or first_angle. "
+    f"sheet: auto or {list(S.SHEETS)[0]} to {list(S.SHEETS)[-1]}. scale: auto or an ISO 5455 ratio ({S.scale_text(S.SCALES[0])} ... "
+    f"{S.scale_text(S.SCALES[-1])}); auto picks the largest scale and smallest sheet that fit. dimensions: auto (overall, callouts, ordinates), overall, callouts_only "
+    "(callouts alone) or none. Overlapping texts are moved apart or listed in data.layout_warnings; see data.assumptions "
+    "for the datum. features_path: features.json of geometry_make_part (fit, thread; its sha256 must match). No "
+    f"tolerances or centre lines. UNREVIEWED. Needs the drawing extra ({install_hint('ezdxf')})."
 )
 
 
@@ -168,7 +197,7 @@ def make_views(
     sheet: Annotated[str, Field(description=f"auto or one of {', '.join(S.SHEETS)} (ISO 5457, landscape)")] = "auto",
     scale: Annotated[str, Field(description=f"auto or an ISO 5455 scale: {', '.join(S.scale_text(s) for s in S.SCALES)}")] = "auto",
     hidden_lines: Annotated[bool, Field(description="Draw the hidden edges as dashed lines")] = True,
-    dimensions: Annotated[str, Field(description="auto (overall size plus hole callouts and ordinates), overall (each axis once) or none")] = "auto",
+    dimensions: Annotated[str, Field(description="auto (overall size, hole callouts, ordinates), overall (each axis once), callouts_only (no sizes) or none")] = "auto",
     title: Annotated[str, Field(description="Title block title, at most 80 characters; any language")] = "",
     part_number: Annotated[str, Field(description="Title block part number, at most 40 characters")] = "",
     material: Annotated[str, Field(description="Title block material, at most 40 characters")] = "",
@@ -176,7 +205,7 @@ def make_views(
     general_tolerance: Annotated[str, Field(description="Printed as text only, e.g. 'ISO 2768-m'; at most 80 characters")] = "",
     notes: Annotated[str, Field(description="Notes separated by ';', at most 6 of at most 100 characters; printed above the title block")] = "",
     formats: Annotated[str, Field(description="Comma list of dxf, pdf, svg, png. The DXF is always written; png needs the png extra")] = "dxf,pdf",
-    features_path: Annotated[str, Field(description="features.json written by geometry_make_part: adds the fit (H7) and thread of its holes to the callouts when it belongs to this exact model file")] = "",
+    features_path: Annotated[str, Field(description="features.json of geometry_make_part: adds fit (H7) and thread to the callouts if it belongs to this exact model file")] = "",
 ) -> ToolResult:
     png_requested = "png" in [item.strip().lower() for item in formats.split(",")]
     inputs = {
@@ -220,14 +249,15 @@ def make_views(
             raise ToolFailure("input.invalid", f"model_path: no faces in {job.input_files[-1].path!r}", {"param": "/model_path", "path": job.input_files[-1].path})
         projections = [brep.project(solid, name, hidden=hidden_lines) for name in names]
         hole_data = _Holes()
-        if mode == "auto":
-            hole_data = _plan_holes(job, solid, projections, features_path)
+        if mode in ("auto", "callouts_only"):
+            hole_data = _plan_holes(job, solid, projections, features_path, ordinates=mode == "auto")
         elif features_path.strip():
             hole_data.warnings.append(f"features_path was not read: dimensions={mode!r} draws no hole callouts, which is all the file is used for")
         drawing = S.compose(
             projections, method=method, sheet=sheet_arg, scale=scale_arg, dimensions=mode, title=block, holes=hole_data.plan.views if hole_data.plan else ()
         )
 
+        drawing = _checked_against_dxf(drawing)
         artifacts = [job.write_bytes("drawing.dxf", dxf.write_dxf(drawing), fmt="dxf")]
         pdf_bytes = dxf.render_pdf(drawing) if ("pdf" in wanted or "png" in wanted) else b""
         if "pdf" in wanted:
@@ -320,6 +350,7 @@ def make_views(
             "callouts": [_callout_row(c) for c in drawing.callouts],
             "ordinates": [{"view": o.view, "axis": o.axis, "value_mm": o.value_mm, "text": o.text} for o in drawing.ordinates],
             "features": hole_data.features,
+            "assumptions": _assumptions(solid, mode, drawing),
             "layout_warnings": list(drawing.warnings),
             "coverage": COVERAGE,
             "determinism": DETERMINISM,

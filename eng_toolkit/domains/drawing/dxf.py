@@ -233,6 +233,29 @@ def write_dxf(drawing: Drawing) -> bytes:
     return stream.getvalue().encode("utf-8")
 
 
+def dimension_texts(drawing: Drawing) -> list[tuple[float, float, bool]]:
+    """Where the DXF puts the text of every dimension: ``(x, y, rotated)`` of its centre, for ``drawing.dims`` and then ``drawing.ordinates``.
+
+    Read from the geometry block that ezdxf writes for each DIMENSION entity, which is what a viewer draws, so a layout
+    check that uses it does not depend on the rules this toolkit assumes for the renderer.  A text turned 90 degrees is
+    ``rotated``.  A dimension without text in its block (it never happens for ours) gets the centre of its text point.
+    """
+    ezdxf = require_engine()
+    with _fixed_metadata(ezdxf):
+        doc = _build(ezdxf, drawing)
+    out: list[tuple[float, float, bool]] = []
+    for entity in doc.modelspace().query("DIMENSION"):
+        found = [e for e in entity.virtual_entities() if e.dxftype() in ("MTEXT", "TEXT")]
+        if not found:
+            centre = entity.dxf.text_midpoint
+            out.append((float(centre[0]), float(centre[1]), False))
+            continue
+        text = found[0]
+        rotated = abs(((text.dxf.get("rotation", 0.0) or 0.0) % 180.0) - 90.0) < 1.0
+        out.append((float(text.dxf.insert[0]), float(text.dxf.insert[1]), rotated))
+    return out
+
+
 # --------------------------------------------------------------------------- PDF
 
 

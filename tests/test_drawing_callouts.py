@@ -105,32 +105,33 @@ def test_a_side_hole_goes_in_the_front_view_in_the_view_coordinates_of_the_front
 # --------------------------------------------------------------------------- ordinates
 
 
-def test_the_probe_hole_has_ordinates_0_and_25_in_x_and_y():
+def test_the_probe_hole_has_ordinates_25_in_x_and_y_and_none_for_the_datum():
     top = projection("top")  # box 100 x 50 x 20, datum (0, 0)
     (view,) = K.plan(K.group_holes([hole(1, (25.0, 25.0, 20.0))]), [top]).views
     assert view.datum == (0.0, 0.0)
-    assert [(o.axis, o.value) for o in view.ordinates] == [("x", 0.0), ("x", 25.0), ("y", 0.0), ("y", 25.0)]
+    assert [(o.axis, o.value) for o in view.ordinates] == [("x", 25.0), ("y", 25.0)]
     assert [o.anchor for o in view.ordinates if o.value == 25.0] == [(25.0, 25.0), (25.0, 25.0)]
 
 
-def test_ordinates_are_one_per_distinct_coordinate_and_start_at_the_datum():
+def test_ordinates_are_one_per_distinct_coordinate_and_the_datum_gets_none():
     holes = [hole(i + 1, (x, y, 20.0), d=6.6) for i, (x, y) in enumerate([(10, 10), (90, 10), (10, 40), (90, 40)])]
     (view,) = K.plan(K.group_holes(holes), [projection("top")]).views
-    assert [o.value for o in view.ordinates if o.axis == "x"] == [0.0, 10.0, 90.0]
-    assert [o.value for o in view.ordinates if o.axis == "y"] == [0.0, 10.0, 40.0]
+    assert [o.value for o in view.ordinates if o.axis == "x"] == [10.0, 90.0]
+    assert [o.value for o in view.ordinates if o.axis == "y"] == [10.0, 40.0]
     assert {o.anchor for o in view.ordinates if o.axis == "x" and o.value == 10.0} == {(10.0, 10.0)}  # the hole nearest the datum edge
 
 
-def test_a_hole_on_the_datum_edge_does_not_repeat_the_zero():
+def test_a_hole_on_the_datum_edge_gets_no_zero_ordinate():
     (view,) = K.plan(K.group_holes([hole(1, (0.0, 20.0, 20.0))]), [projection("top")]).views
-    assert [o.value for o in view.ordinates if o.axis == "x"] == [0.0]
+    assert [o.value for o in view.ordinates if o.axis == "x"] == []
+    assert [o.value for o in view.ordinates if o.axis == "y"] == [20.0]
 
 
 def test_too_many_coordinates_give_no_ordinates_and_a_warning():
     holes = [hole(i + 1, (3.0 + 5.0 * i, 25.0, 20.0), d=2.0) for i in range(K.MAX_ORDINATES + 1)]
     plan = K.plan(K.group_holes(holes), [projection("top", box=(200.0, 50.0, 20.0))])
     (view,) = plan.views
-    assert [o.axis for o in view.ordinates] == ["y", "y"]  # the y coordinates are still two: 0 and 25
+    assert [o.axis for o in view.ordinates] == ["y"]  # the y coordinate is still one: 25 (the datum gets none)
     assert any("17 different x coordinates" in w for w in plan.warnings)
 
 

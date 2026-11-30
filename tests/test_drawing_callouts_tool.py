@@ -2,11 +2,11 @@
 
 Probe part: 100 x 50 x 20 block, a vertical diameter-10 through hole at (25, 25), R2 fillets on the four outer vertical
 edges.  In the top view (u = X 0..100, v = Y 0..50, datum = lower left corner) the hole is at (25, 25), so the callout
-is ``Ø10 THRU`` and the ordinates are x = 0, 25 and y = 0, 25.
+is ``Ø10 THRU`` and the ordinates are x = 25 and y = 25 (the datum gets no "0").
 
 Plate part: the same block with four diameter-6.6 through holes at (10, 10), (90, 10), (10, 40), (90, 40) and a blind
-diameter-5 hole 8 mm deep from the top at (50, 25): callouts ``4× Ø6.6 THRU`` and ``Ø5 DEEP 8``, ordinates x = 0, 10, 50,
-90 and y = 0, 10, 25, 40.
+diameter-5 hole 8 mm deep from the top at (50, 25): callouts ``4× Ø6.6 THRU`` and ``Ø5 DEEP 8``, ordinates x = 10, 50, 90
+and y = 10, 25, 40.
 
 Every number is worked out here from those coordinates.  The DXF is read back by tests/dxf_reader.py (group codes) and by
 drawing_read, neither of which the writer uses.
@@ -130,9 +130,9 @@ def test_the_probe_hole_is_called_out_as_diameter_10_thru_in_the_top_view(probe)
     assert probe.values["callout_count"].quantity == 1
 
 
-def test_the_probe_hole_has_ordinates_0_and_25_in_x_and_in_y(probe):
-    assert sorted(ordinates(probe)) == [("x", 0.0), ("x", 25.0), ("y", 0.0), ("y", 25.0)]
-    assert [(o["axis"], o["value_mm"], o["text"]) for o in probe.data["ordinates"]] == [("x", 0.0, "0"), ("x", 25.0, "25"), ("y", 0.0, "0"), ("y", 25.0, "25")]
+def test_the_probe_hole_has_ordinates_25_in_x_and_in_y_and_none_for_the_datum(probe):
+    assert sorted(ordinates(probe)) == [("x", 25.0), ("y", 25.0)]
+    assert [(o["axis"], o["value_mm"], o["text"]) for o in probe.data["ordinates"]] == [("x", 25.0, "25"), ("y", 25.0, "25")]
     assert {o["view"] for o in probe.data["ordinates"]} == {"top"}
 
 
@@ -214,8 +214,8 @@ def test_four_equal_holes_are_one_callout_and_the_blind_hole_gives_its_depth(pla
 
 
 def test_the_plate_has_one_ordinate_per_distinct_coordinate(plate):
-    assert sorted(ordinates(plate)) == sorted([("x", v) for v in (0.0, 10.0, 50.0, 90.0)] + [("y", v) for v in (0.0, 10.0, 25.0, 40.0)])
-    assert plate.values["dimension_count"].quantity == 3 + 8
+    assert sorted(ordinates(plate)) == sorted([("x", v) for v in (10.0, 50.0, 90.0)] + [("y", v) for v in (10.0, 25.0, 40.0)])
+    assert plate.values["dimension_count"].quantity == 3 + 6
     assert not any("overlap" in w for w in plate.warnings), plate.warnings
 
 
@@ -237,12 +237,12 @@ def test_the_callout_texts_do_not_overlap_each_other(plate):
 def test_at_one_to_two_the_ordinates_still_read_true_size(models):
     r = run(models["probe"], scale="1:2")
     assert r.ok, r.error
-    assert sorted(ordinates(r)) == [("x", 0.0), ("x", 25.0), ("y", 0.0), ("y", 25.0)]
+    assert sorted(ordinates(r)) == [("x", 25.0), ("y", 25.0)]
     top = view(r, "top")
     assert top["extent_mm"] == pytest.approx([50.0, 25.0], abs=1e-3)  # drawn half size
     f = dxf_of(r)
     drawn = sorted(abs(e.point(13, 23)[0] - e.point(10, 20)[0]) for e in f.of("DIMENSION") if e.dim_kind == 6 and int(e.get(70)) & 64)
-    assert drawn == pytest.approx([0.0, 12.5], abs=1e-4)
+    assert drawn == pytest.approx([12.5], abs=1e-4)
 
 
 def test_drawing_read_reads_the_callout_and_the_ordinates_of_our_own_dxf(probe):
@@ -251,8 +251,8 @@ def test_drawing_read_reads_the_callout_and_the_ordinates_of_our_own_dxf(probe):
     assert f"{DIA}10 THRU" in items
     dims = out.data["dimensions"]["items"]
     ordinate_dims = [d for d in dims if d["kind"] == "ordinate"]
-    assert sorted(d["value_mm"] for d in ordinate_dims) == pytest.approx([0.0, 0.0, 25.0, 25.0])
-    assert sorted(d["text"] for d in ordinate_dims) == ["0", "0", "25", "25"]
+    assert sorted(d["value_mm"] for d in ordinate_dims) == pytest.approx([25.0, 25.0])
+    assert sorted(d["text"] for d in ordinate_dims) == ["25", "25"]
     assert sorted(d["value_mm"] for d in dims if d["kind"] == "linear") == pytest.approx([20.0, 50.0, 100.0])
 
 
@@ -262,7 +262,7 @@ def test_drawing_read_reads_the_plate_callouts_and_ordinates_at_one_to_two(model
     items = [t["text"] for t in out.data["texts"]["items"]]
     assert f"4{TIMES} {DIA}6.6 THRU" in items and f"{DIA}5 DEEP 8" in items
     values = sorted(d["value_mm"] for d in out.data["dimensions"]["items"] if d["kind"] == "ordinate")
-    assert values == pytest.approx(sorted([0.0, 10.0, 50.0, 90.0, 0.0, 10.0, 25.0, 40.0]))
+    assert values == pytest.approx(sorted([10.0, 50.0, 90.0, 10.0, 25.0, 40.0]))
 
 
 # --------------------------------------------------------------------------- modes and models without holes
