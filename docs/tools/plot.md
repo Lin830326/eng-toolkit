@@ -28,6 +28,10 @@ and the axis range stay in seconds. The drawn axis title then names the tick uni
 (`Time [s]` and `Time, s` likewise; `data.axes.*.title_shown` holds the new title) and a warning says so. A log axis that would mix plain and
 exponent labels uses `k`, `M`, `G` instead (`10k, 100k, 1M`).
 
+With `x_range` the automatic y range follows the data inside that window (a start-up transient outside it no longer flattens a
+zoomed steady state); `y_range` overrides it. Labels of close `vlines` are placed on different rows (top, bottom, further in) and, if
+that is not enough, shortened; a warning says so and `data.vline_labels` lists what was drawn.
+
 `plot_bar` takes `hlines` (`"value,label;..."`, at most 10): dashed limit lines across the bars, for example an allowable
 value. With a fixed `y_range`, a line outside the range is not drawn and a warning says so.
 
