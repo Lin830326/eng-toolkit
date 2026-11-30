@@ -203,6 +203,10 @@ async def test_rule_overrides_must_be_lengths_in_range():
     await refused("pcb_drc", "input.out_of_range", board_path=board, min_clearance="1e308 mm")
     await refused("pcb_drc", "input.out_of_range", board_path=board, min_track_width="-1 mm")
     await refused("pcb_drc", "input.out_of_range", board_path=board, min_clearance="101 mm")
+    await refused("pcb_drc", "units.bare_number", board_path=board, min_drill="0.3")
+    await refused("pcb_drc", "units.dimension_mismatch", board_path=board, min_annular_ring="5 bar")
+    await refused("pcb_drc", "input.out_of_range", board_path=board, min_copper_edge_clearance="-0.1 mm")
+    await refused("pcb_drc", "input.out_of_range", board_path=board, min_drill="101 mm")
 
 
 @pytest.mark.asyncio

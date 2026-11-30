@@ -934,11 +934,12 @@ def shell(solid: Solid, faces: FaceSelector, thickness: float, created: Mapping[
 # --------------------------------------------------------------------------- import
 
 
-def import_solid(path, offset: Vec3 = (0.0, 0.0, 0.0), *, param: str | None = None) -> Solid:
+def import_solid(path, offset: Vec3 = (0.0, 0.0, 0.0), *, param: str | None = None, which: str = "only", notes: list[str] | None = None) -> Solid:
     """The one solid of a STEP, IGES or BREP file (read in millimetres as :func:`read_solid` does), moved by ``offset``.
 
-    A file that holds no closed solid (a shell, loose faces), more than one solid, or a solid the kernel finds invalid is
-    refused with ``input.invalid`` (``details.field`` is ``file``).  Anything else in the file next to the solid is dropped.
+    A file that holds no closed solid (a shell, loose faces), more than one solid (unless ``which`` is ``'largest'``: the solid
+    of the greatest volume is kept and ``notes`` receives one sentence naming what was dropped), or a solid the kernel finds
+    invalid is refused with ``input.invalid`` (``details.field`` is ``file``).  Anything else in the file next to the solid is dropped.
     """
     _occ.load()
     from OCP.TopAbs import TopAbs_SOLID
@@ -956,10 +957,10 @@ def import_solid(path, offset: Vec3 = (0.0, 0.0, 0.0), *, param: str | None = No
             f"{prefix}{name!r} holds no closed solid ({found.faces} faces): import needs a solid, not a shell or loose faces",
             {"field": "file", "solids": 0, "faces": found.faces},
         )
-    if found.solids > 1:
+    if found.solids > 1 and which != "largest":
         raise ToolFailure(
             "input.invalid",
-            f"{prefix}{name!r} holds {found.solids} solids: import takes exactly one; export the body you want on its own",
+            f"{prefix}{name!r} holds {found.solids} solids: import takes exactly one; set solid to \"largest\" to keep the biggest and drop the rest, or export the body you want on its own",
             {"field": "file", "solids": found.solids},
         )
     if found.roots_transferred < found.roots_in_file:
@@ -971,6 +972,24 @@ def import_solid(path, offset: Vec3 = (0.0, 0.0, 0.0), *, param: str | None = No
     explorer = TopExp_Explorer(found._handle, TopAbs_SOLID)
     shape = TopoDS.Solid(explorer.Current())
     volume = _volume(shape)
+    if found.solids > 1:  # which == "largest"
+        candidates = []
+        while explorer.More():
+            item = TopoDS.Solid(explorer.Current())
+            candidates.append((abs(_volume(item)), item))
+            explorer.Next()
+        candidates.sort(key=lambda pair: -pair[0])
+        if len(candidates) > 1 and candidates[0][0] <= candidates[1][0] * (1.0 + 1e-9):
+            raise ToolFailure(
+                "input.invalid",
+                f"{prefix}{name!r} holds {found.solids} solids and the two largest have the same volume, so 'largest' does not pick one; export the body you want on its own",
+                {"field": "file", "solids": found.solids},
+            )
+        shape = candidates[0][1]
+        volume = _volume(shape)
+        if notes is not None:
+            dropped = sum(v for v, _ in candidates[1:])
+            notes.append(f"{name!r} holds {found.solids} solids: the largest ({abs(volume):.6g} mm^3) was kept, {found.solids - 1} dropped ({dropped:.6g} mm^3 together)")
     if volume < 0.0:
         shape = shape.Reversed()
         volume = -volume

@@ -813,6 +813,32 @@ async def test_an_import_of_several_solids_is_refused(ocp, tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_solid_largest_keeps_the_body_and_drops_the_pins_with_a_warning(ocp, tmp_path):
+    import cad_fixtures as cad
+
+    # a 40 x 30 x 20 mm body (24000 mm^3) with two 5 x 5 x 5 mm pins (125 mm^3 each), written as one file of three solids
+    body = cad.box(0, 0, 0, 40, 30, 20)
+    step = cad.write_step(cad.compound(body, cad.box(5, 5, -5, 5, 5, 5), cad.box(30, 5, -5, 5, 5, 5)), tmp_path / "pins.step")
+    refused = await through_the_gateway([imported(step)])
+    assert refused.ok is False and "solid to \"largest\"" in refused.error.message
+    r = await through_the_gateway([imported(step, solid="largest")])
+    assert r.ok, r.error
+    assert r.values["volume"].quantity == pytest.approx(40 * 30 * 20, abs=1e-6)  # by hand: the body only
+    assert any("holds 3 solids" in w and "2 dropped" in w and "250" in w for w in r.warnings)  # the pins: 2 x 125 mm^3
+
+
+@pytest.mark.asyncio
+async def test_solid_largest_refuses_a_tie_and_an_unknown_word(ocp, tmp_path):
+    import cad_fixtures as cad
+
+    twin = cad.write_step(cad.compound(cad.box(0, 0, 0, 10, 10, 10), cad.box(50, 0, 0, 10, 10, 10)), tmp_path / "twin.step")
+    r = await through_the_gateway([imported(twin, solid="largest")])
+    assert r.ok is False and "same volume" in r.error.message and r.error.details["pointer"] == "/features/0/file"
+    r = await through_the_gateway([imported(twin, solid="all")])
+    assert r.ok is False and r.error.details["pointer"] == "/features/0/solid"
+
+
+@pytest.mark.asyncio
 async def test_an_import_of_a_file_that_is_not_a_model_is_refused(ocp, tmp_path):
     junk = tmp_path / "junk.step"
     junk.write_text("this is not a STEP file", encoding="utf8")

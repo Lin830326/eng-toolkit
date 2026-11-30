@@ -54,7 +54,7 @@ DRC_DESCRIPTION = (
     'error_count), violation_count. data.violations lists them by type and severity '
     'with positions in mm; data.unconnected lists missing connections; data.rule_set says which rules ran (KiCad defaults, or the '
     '<name>.kicad_pro and <name>.kicad_dru next to the board; use_project_files=false ignores them) plus the min_clearance / '
-    'min_track_width you pass. Library warnings (library not visible) are split out in '
+    'min_track_width / min_drill (finished hole) / min_annular_ring / min_copper_edge_clearance you pass. Library warnings (library not visible) are split out in '
     'data.violations.library_warnings. kicad-cli stops listing at 499 (clearance) or 199 (others): a count equal to that is a '
     "lower bound (data.violations.at_kicad_limit). clearance_check (e.g. '0.2 mm') runs a second check with only that clearance "
     'rule: data.clearance_check has the violation count and smallest gap. Needs kicad-cli.'
@@ -107,6 +107,9 @@ def drc(
     refill_zones: Annotated[bool, Field(description="True: refill zones before checking (slower); false: use the fills stored in the file")] = False,
     max_violations: Annotated[int, Field(description="How many violations to list (0 to 1000); counts by type are complete up to kicad-cli's own limit (499 clearance, 199 others)")] = 100,
     clearance_check: Annotated[str, Field(description="Optional clearance with unit, 0 to 100 mm, e.g. '0.2 mm': a second run counts the copper gaps below it (data.clearance_check); empty = none")] = "",
+    min_drill: Annotated[str, Field(description="Optional minimum finished hole diameter with unit, 0 to 100 mm, e.g. '0.3 mm'; a KiCad drill is the finished hole; empty = the rule set's own")] = "",
+    min_annular_ring: Annotated[str, Field(description="Optional minimum annular ring with unit, 0 to 100 mm, e.g. '0.13 mm'; empty = the rule set's own")] = "",
+    min_copper_edge_clearance: Annotated[str, Field(description="Optional minimum copper-to-board-edge distance with unit, 0 to 100 mm, e.g. '0.3 mm'; empty = the rule set's own")] = "",
 ) -> ToolResult:
     inputs = {
         "board_path": board_path,
@@ -116,6 +119,9 @@ def drc(
         "refill_zones": refill_zones,
         "max_violations": max_violations,
         "clearance_check": clearance_check,
+        "min_drill": min_drill,
+        "min_annular_ring": min_annular_ring,
+        "min_copper_edge_clearance": min_copper_edge_clearance,
     }
     return run_tool(
         tool_name="pcb_drc",
@@ -131,6 +137,9 @@ def drc(
             refill_zones=refill_zones,
             max_violations=max_violations,
             clearance_check=clearance_check,
+            min_drill=min_drill,
+            min_annular_ring=min_annular_ring,
+            min_copper_edge_clearance=min_copper_edge_clearance,
         ),
         standing_warnings=STANDING,
     )

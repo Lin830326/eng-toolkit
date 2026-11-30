@@ -329,7 +329,7 @@ def prepare(
 ) -> Prepared:
     """Copy the caller's file and, if wanted, the allow-listed parts of its project files into ``<job>/work`` and describe the rule set.
 
-    ``kind`` is ``'pcb'`` or ``'sch'``.  ``overrides`` maps ``'clearance'`` and ``'track_width'`` to millimetres (pcb only); they become
+    ``kind`` is ``'pcb'`` or ``'sch'``.  ``overrides`` maps ``'clearance'``, ``'track_width'``, ``'hole_size'``, ``'annular_width'`` and ``'edge_clearance'`` to millimetres (pcb only); they become
     custom rules written by us.  Nothing is started here.
     """
     schematic = kind == "sch"
@@ -382,7 +382,7 @@ def prepare(
                 rule_set["custom_rules_file"] = {"used": False, "error": message[:120]}
     extra = []
     if overrides and not schematic:
-        for key in ("clearance", "track_width"):
+        for key in ("clearance", "track_width", "hole_size", "annular_width", "edge_clearance"):
             if key in overrides:
                 extra.append(f'(rule "toolkit_min_{key}"\n\t(constraint {key} (min {format_mm(overrides[key])}mm)))\n')
     if rules_text or extra:
