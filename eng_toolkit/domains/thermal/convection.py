@@ -136,8 +136,6 @@ def solve_wall(
     ambient_temperature: str, surface_temperature: str, expansion_coefficient: str, property_temperature: str, velocity: str,
 ) -> Computed:
     """solve_surface_temperature: the wall temperature at which natural convection plus radiation to the ambient carry ``power``."""
-    if emissivity is None:
-        raise UnitsError("input.missing", "solve_surface_temperature needs 'emissivity' (0 < e <= 1; bare metal about 0.1, painted or anodised about 0.9): ask for the surface finish", {"param": "emissivity"})
     if is_blank(ambient_temperature):
         raise UnitsError("input.missing", "solve_surface_temperature needs 'ambient_temperature' (air and surroundings)", {"param": "ambient_temperature"})
     if is_blank(power):
@@ -147,6 +145,8 @@ def solve_wall(
     ta = temperature(ambient_temperature, name="ambient_temperature")
     p_w = positive_quantity(power, name="power", dimension=DIM_POWER, unit="W", lo=1e-6, hi=1e9)
     face_list = parse_faces(faces)
+    if emissivity is None and any(f.emissivity is None for f in face_list):
+        raise UnitsError("input.missing", "solve_surface_temperature needs 'emissivity' (0 < e <= 1) for every face without its own 'eps': ask for the surface finish (a coating on plastic, plating or paint can make the outside metallic, e about 0.1 to 0.3)", {"param": "emissivity"})
     if is_blank(expansion_coefficient):
         beta = None
         warnings.append("expansion_coefficient not given: ideal gas assumed, beta = 1/T_film at each trial wall temperature")
@@ -156,6 +156,11 @@ def solve_wall(
     for given, label in ((surface_temperature, "surface_temperature"), (velocity, "velocity")):
         if not is_blank(given):
             warnings.append(f"'{label}' is not used with solve_surface_temperature (the wall temperature is the result) and was ignored")
+    if emissivity is not None and any(f.emissivity is None for f in face_list):
+        warnings.append(
+            f"emissivity {emissivity:g} is an input, not a tool result: it must come from the person's finish of the OUTSIDE surface. "
+            "A coating, plating or metal spray on plastic makes it metallic (about 0.1 to 0.3); do not default plastic to 0.9. "
+            "If the finish was not asked, ask before giving a verdict")
     fluid = Fluid(k, rho, mu, pr, beta)
     res = solve_surface_balance(p_w, face_list, ta, fluid, emissivity, churchill_chu_plate)
     ts = res["surface_temperature"]
@@ -200,6 +205,7 @@ def solve_wall(
             {
                 "orientation": r["orientation"], "area_m2": r["area"], "characteristic_length_m": r["length"], "rayleigh": r["rayleigh"],
                 "nusselt": r["nusselt"], "h_convection_W_per_m2_K": r["h"], "regime": r["regime"],
+                "emissivity": r["emissivity"], "h_radiation_W_per_m2_K": r["h_radiation"],
                 "heat_convection_W": r["heat_convection"], "heat_radiation_W": r["heat_radiation"],
             }
             for r in res["faces"]
@@ -208,7 +214,7 @@ def solve_wall(
             "the whole wall is at one temperature Ts (isothermal: heat spreading in the wall and the temperature drop across it are not modelled; a thin wall adds a few K at the heat source)",
             "faces not listed (a face on a bench, a covered face) exchange no heat; every listed face sees the ambient temperature as its surroundings (view factor 1, no wall or object nearby)",
             "fluid properties as supplied and constant; the film temperature is returned so the caller can check them (no property tables are built in)",
-            "emissivity is the grey, diffuse value of the outer surface; the surface finish decides it and the tool does not know it",
+            "emissivity is the grey, diffuse value of the outer surface; the surface finish decides it and the tool does not know it (a face entry may end with 'eps 0.9' for its own value; h_radiation is then the area-weighted mean)",
             "each face uses a correlation for an isolated plate: vertical Churchill-Chu, horizontal McAdams with L = A/P; no mixed convection, no enclosure-internal air",
         ],
     }
@@ -224,7 +230,7 @@ def solve_wall(
         "natural_horizontal_cylinder, natural_horizontal_plate (McAdams: 'length' x 'plate_width', 'facing' = way the hot side faces), "
         "natural_channel (finned heatsink, needs 'fin_gap'). Natural results say 'convection only' unless 'emissivity' gives a "
         "radiation hint. solve_surface_temperature=true: wall temperature of faces that lose 'power' by natural convection AND "
-        "radiation ('faces', 'emissivity', 'ambient_temperature'); returns Ts, the shares, h_conv, h_rad, residual."
+        "radiation ('faces' (an entry may end ', eps 0.9'), 'emissivity', 'ambient_temperature'); returns Ts, shares, h_conv, h_rad, residual."
     ),
 )
 def convection(
@@ -249,7 +255,7 @@ def convection(
     emissivity: Annotated[float, Field(description="Surface emissivity 0 < e <= 1. Natural: adds data.radiation_estimate. solve_surface_temperature: required. 0 = not given.")] = 0.0,
     solve_surface_temperature: Annotated[bool, Field(description="true: solve the wall temperature from power = sum A (h_conv + h_rad)(Ts - Ta); needs power, faces, emissivity, ambient_temperature")] = False,
     power: Annotated[str, Field(description="solve_surface_temperature: heat the faces must lose to the air and surroundings, e.g. '48 W'")] = "",
-    faces: Annotated[str, Field(description="solve_surface_temperature: 'vertical, 60 mm, 0.0456 m^2; up, 220 mm x 160 mm' (height, area / two sides). Unlisted faces: no heat.")] = "",
+    faces: Annotated[str, Field(description="solve_surface_temperature: 'vertical, 60 mm, 0.0456 m^2, eps 0.9; up, 220 mm x 160 mm' (height, area / two sides, optional own eps). Unlisted: no heat.")] = "",
     property_temperature: Annotated[str, Field(description="solve_surface_temperature optional: temperature the fluid properties were taken at, e.g. '60 degC'; checked against the film temperature")] = "",
     unit_system: UnitSystemIn = "metric",
 ) -> ToolResult:

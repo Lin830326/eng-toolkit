@@ -26,5 +26,15 @@ thin-margin warning. `data.dwell_load_given` is `true` when the standstill holds
 none, and `null` when the cycle has no standstill. A held load is divided by the gear efficiency like a driven load, so
 it is conservative against the ideal `T/ratio`; a given `dwell_load` states that in `data.assumptions`.
 
+`electric_drive_sizing` with `gravity_angle` (belt, rack, screw): `load_mass` drives both the inertia and the gravity term.
+`non_lifting_mass` is the part of `load_mass` that adds inertia but no lift (belt and rollers on a conveyor: the return
+strand comes back down); gravity uses `load_mass - non_lifting_mass`. Without it the tool warns that the whole mass is
+lifted. A slope also returns the standstill holding torque at the motor shaft, gravity only and friction ignored:
+`holding_torque_motor_back_driven` (back-driving efficiency `2 - 1/eta`, 0 when `eta <= 0.5`, the gearbox then locks),
+`holding_torque_motor_conservative` (`1/eta`) and `holding_torque_motor_with_friction_credit` (Coulomb friction subtracted:
+friction helps to hold, it never adds). `data.holding` has the gravity force, the back-driving efficiency and
+`self_locking`. A warning states that a gearbox with `eta > 0.5` does not lock and that a V/f inverter without encoder
+cannot hold a load at zero speed; a mechanical brake on the motor shaft decides.
+
 `electric_converter` warns "no ripple target: minimum output capacitance not computed" when `target_output_ripple` is not
 given; give it to get `minimum_output_capacitance` and compare it with the capacitor on hand.

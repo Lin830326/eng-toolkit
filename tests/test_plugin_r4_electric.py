@@ -33,10 +33,10 @@ def test_motor_skill_asks_what_the_drive_holds_while_stopped():
 def test_motor_skill_report_rules_for_power_options_and_the_chart():
     text = _text("eng-motor-drive-sizing")
     report = text.split("## 6. Report")[1]
-    assert "peak power is not a hard limit for a servo; judge RMS torque, peak torque and speed" in report
+    assert "judge RMS torque, peak torque and speed, not peak power vs rated power" in report and "never call peak power a hard limit" in report
     assert "`strokes_per_cycle`" in report
-    assert "never set `rotor_inertia` to 0" in text and "list every candidate motor" in text
-    assert "(start speed, start torque) then (end speed, end torque)" in text and "slanted" in text
+    assert "never `rotor_inertia` 0" in text and "every candidate with its own rotor inertia" in text
+    assert "(start speed, start torque) then (end speed, end torque) per row" in text
 
 
 def test_circuit_skill_asks_converter_targets_first_and_reports_the_minimum_capacitance():

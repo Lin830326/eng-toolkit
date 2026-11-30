@@ -7,7 +7,8 @@ horizontal plate, characteristic length L = A / P (area over perimeter), Ra = g 
 * hot surface facing down (or cold surface facing up):  Nu = 0.27 Ra^(1/4)  for 1e5 < Ra < 1e10
 
 surface energy balance, faces i of area A_i exchanging heat with air and surroundings at the ambient temperature Ta:
-    P = sum_i A_i (h_conv,i(Ts) + h_rad) (Ts - Ta),   h_rad = e sigma (Ts^2 + Ta^2)(Ts + Ta)   (view factor 1 to the surroundings)
+    P = sum_i A_i (h_conv,i(Ts) + h_rad,i) (Ts - Ta),   h_rad,i = e_i sigma (Ts^2 + Ta^2)(Ts + Ta)   (view factor 1 to the surroundings)
+e_i is the face's own emissivity ('eps 0.9' at the end of its entry) or else the default emissivity of the call.
 Ts is the root of the bracketed monotone function f(Ts) = sum_i A_i (...) (Ts - Ta) - P, found by bisection.
 """
 
@@ -74,9 +75,25 @@ class Face:
     orientation: str  # vertical | up | down  (up / down: the hot side faces up / down)
     area: float
     length: float  # vertical: height; horizontal: A / P
+    emissivity: float | None = None  # this face's own value; None = the default of the call
 
 
 _SPLIT_X = re.compile(r"\s+[x×]\s+|\s*\*\s*", re.IGNORECASE)
+_FACE_EMISSIVITY = re.compile(r"^(?:eps|emissivity)\s*[:=]?\s*(\S+)$", re.IGNORECASE)
+
+
+def _face_emissivity(parts: list[str], item: str) -> tuple[list[str], float | None]:
+    """Split an optional trailing 'eps 0.9' off the entry's parts."""
+    match = _FACE_EMISSIVITY.match(parts[-1]) if len(parts) > 1 else None
+    if not match:
+        return parts, None
+    try:
+        value = float(match.group(1))
+    except ValueError:
+        value = float("nan")
+    if not 0.0 < value <= 1.0:
+        raise UnitsError("input.invalid", f"a face emissivity must be a number with 0 < e <= 1, got {parts[-1]!r} in {item!r}", {"param": "faces", "received": item})
+    return parts[:-1], value
 
 
 def parse_faces(raw: Any) -> list[Face]:
@@ -91,6 +108,7 @@ def parse_faces(raw: Any) -> list[Face]:
         if not isinstance(item, str):
             raise UnitsError("input.invalid", f"each entry of 'faces' must be text like 'vertical, 60 mm, 0.0456 m^2', got {item!r}", {"param": "faces", "received": repr(item)})
         parts = [p.strip() for p in item.split(",")]
+        parts, face_eps = _face_emissivity(parts, item)
         kind = parts[0].lower().replace(" ", "_").replace("-", "_")
         if kind not in ORIENTATIONS:
             raise UnitsError("input.invalid", f"face orientation must be one of {list(ORIENTATIONS)}, got {parts[0]!r}", {"param": "faces", "received": item, "allowed": list(ORIENTATIONS)})
@@ -99,14 +117,14 @@ def parse_faces(raw: Any) -> list[Face]:
                 raise UnitsError("input.invalid", f"a vertical face is 'vertical, <height>, <area>', got {item!r}", {"param": "faces", "received": item})
             height = positive_quantity(parts[1], name="faces", dimension="length", unit="m", lo=1e-4, hi=100.0)
             area = positive_quantity(parts[2], name="faces", dimension="area", unit="m**2", lo=1e-8, hi=1e4)
-            faces.append(Face("vertical", area, height))
+            faces.append(Face("vertical", area, height, face_eps))
         else:
             sides = _SPLIT_X.split(parts[1]) if len(parts) == 2 else []
             if len(parts) != 2 or len(sides) != 2:
                 raise UnitsError("input.invalid", f"a horizontal face is '{kind}, <length> x <width>' (the hot side faces {kind}), got {item!r}", {"param": "faces", "received": item})
             a = positive_quantity(sides[0], name="faces", dimension="length", unit="m", lo=1e-4, hi=100.0)
             b = positive_quantity(sides[1], name="faces", dimension="length", unit="m", lo=1e-4, hi=100.0)
-            faces.append(Face(kind, a * b, rectangle_characteristic_length(a, b)))
+            faces.append(Face(kind, a * b, rectangle_characteristic_length(a, b), face_eps))
     return faces
 
 
@@ -129,19 +147,21 @@ def radiation_coefficient(emissivity: float, ts: float, ta: float) -> float:
     return emissivity * SIGMA * (ts * ts + ta * ta) * (ts + ta)
 
 
-def solve_surface_balance(power: float, faces: list[Face], ta: float, fluid: Fluid, emissivity: float, churchill_chu) -> dict[str, Any]:
+def solve_surface_balance(power: float, faces: list[Face], ta: float, fluid: Fluid, emissivity: float | None, churchill_chu) -> dict[str, Any]:
     """Wall temperature at which convection plus radiation from ``faces`` carries ``power`` (W) to air and surroundings at ``ta`` (K)."""
 
     def heat(ts: float) -> tuple[float, float, list[dict[str, Any]]]:
-        h_rad = radiation_coefficient(emissivity, ts, ta)
         q_conv = q_rad = 0.0
         rows = []
         for f in faces:
             c = face_convection(f, ts, ta, fluid, churchill_chu)
+            e = f.emissivity if f.emissivity is not None else emissivity
+            h_rad = radiation_coefficient(e, ts, ta)
             qc, qr = f.area * c["h"] * (ts - ta), f.area * h_rad * (ts - ta)
             q_conv += qc
             q_rad += qr
-            rows.append({**c, "orientation": f.orientation, "area": f.area, "length": f.length, "heat_convection": qc, "heat_radiation": qr})
+            rows.append({**c, "orientation": f.orientation, "area": f.area, "length": f.length, "emissivity": e,
+                         "h_radiation": h_rad, "heat_convection": qc, "heat_radiation": qr})
         return q_conv, q_rad, rows
 
     def balance(ts: float) -> float:
@@ -179,5 +199,5 @@ def solve_surface_balance(power: float, faces: list[Face], ta: float, fluid: Flu
     q_conv, q_rad, rows = heat(ts)
     return {
         "surface_temperature": ts, "heat_convection": q_conv, "heat_radiation": q_rad, "residual": residual, "iterations": iterations,
-        "bracket": bracket, "faces": rows, "h_radiation": radiation_coefficient(emissivity, ts, ta),
+        "bracket": bracket, "faces": rows, "h_radiation": q_rad / (sum(f.area for f in faces) * (ts - ta)),
     }

@@ -85,6 +85,7 @@ def drive_sizing(
     coulomb_friction: Annotated[str, Field(description="Resisting Coulomb effort, e.g. 1 N*m for rotary/direct or 10 N for linear travel; defaults to zero.")] = "",
     viscous_friction: Annotated[str, Field(description="Load viscous coefficient, e.g. 1 N*m*s/rad for rotary/direct or 5 N*s/m for linear motion.")] = "",
     gravity_angle: Annotated[str, Field(description="Linear travel angle above horizontal, e.g. 90 deg; adds m*g*sin(angle); default horizontal.")] = "",
+    non_lifting_mass: Annotated[str, Field(description="Belt/rack/screw with gravity_angle: part of load_mass that adds inertia but no lift (belt, rollers, counterweight), e.g. 180 kg; default 0.")] = "",
     available_torque: Annotated[str, Field(description="All models: available positive shaft torque, e.g. 10 N*m, for conservative acceleration-time estimates.")] = "",
     duty: Annotated[str, Field(description="All models: separate duration,shaft_torque duty, e.g. 1 s,2 N*m;3 s,0 N*m; at most 100 semicolon-separated rows.")] = "",
     rated_torque: Annotated[str, Field(description="All models: continuous motor torque, e.g. 5 N*m, for profile and separate duty RMS thermal screening.")] = "",
@@ -125,7 +126,14 @@ def drive_sizing(
         friction = q(coulomb_friction, "coulomb_friction", effort_unit, zero=True, optional=True, hi=1e12) or 0.0
         viscous = q(viscous_friction, "viscous_friction", viscous_unit, zero=True, optional=True, hi=1e12) or 0.0
         angle = q(gravity_angle, "gravity_angle", "rad", zero=True, signed=True, optional=True, hi=2*math.pi) or 0.0
-        gravity = inertia*9.80665*math.sin(angle) if linear else 0.0
+        passive = q(non_lifting_mass, "non_lifting_mass", "kg", zero=True, optional=True, hi=1e12) or 0.0
+        if non_lifting_mass and not linear:
+            invalid("non_lifting_mass", "non_lifting_mass applies only to belt, rack and screw drives")
+        if linear and passive > inertia:
+            invalid("non_lifting_mass", "non_lifting_mass cannot exceed load_mass (it is part of it)")
+        if non_lifting_mass and not angle:
+            invalid("non_lifting_mass", "non_lifting_mass only matters with gravity_angle")
+        gravity = (inertia-passive)*9.80665*math.sin(angle) if linear else 0.0
         profile_rows = records(profile, "profile")
         motion = []
         strokes, cycle, stroke_time = 1, None, 0.0
@@ -249,6 +257,34 @@ def drive_sizing(
             result.data["assumptions"].append(
                 "The held dwell load is divided by the gear efficiency like a driven load (conservative: a load held without motion transmits no power, "
                 "so the ideal motor torque is the load divided by the ratio only).")
+        if linear and angle:
+            result.data["assumptions"].append(
+                f"load_mass ({inertia:.6g} kg) drives both the inertia and the gravity term; {passive:.6g} kg of it is non-lifting (inertia only).")
+            if not passive:
+                result.warnings.append(
+                    "gravity_angle lifts the whole load_mass. A belt, its rollers or a counterweight add inertia but no lift (the return strand "
+                    "comes back down): give them in non_lifting_mass, otherwise the gravity force and every torque are too high.")
+            if gravity != 0.0:
+                # Coulomb friction resists sliding: it can only help to hold, it never adds to the holding force.
+                help_force = max(abs(gravity)-friction, 0.0)
+                to_motor = arm/ratio
+                back = max(2.0-1.0/eta, 0.0)
+                result.add("holding_torque_motor_back_driven", abs(gravity)*to_motor*back, "N*m")
+                result.add("holding_torque_motor_conservative", abs(gravity)*to_motor/eta, "N*m")
+                result.add("holding_torque_motor_with_friction_credit", help_force*to_motor*back, "N*m")
+                result.data["holding"] = {
+                    "gravity_force_N": abs(gravity), "coulomb_friction_N": friction, "back_driving_efficiency": back,
+                    "self_locking": eta <= 0.5,
+                    "note": ("Motor-shaft torque that holds the load at standstill, friction ignored. back_driven uses the back-driving "
+                             "efficiency 2 - 1/eta (an approximation; 0 means self-locking); conservative uses 1/eta; with_friction_credit "
+                             "subtracts the Coulomb friction (only if the person accepts counting it). Brake torque = the person's factor "
+                             "x the value they accept, rounded up to the catalogue size, fail-safe, on the motor shaft."),
+                }
+                result.warnings.append(
+                    f"Holding at standstill: the load pulls with {abs(gravity):.6g} N along the travel. A gearbox or belt with efficiency {eta:g} "
+                    f"{'locks' if eta <= 0.5 else 'does not lock'} when back-driven (it locks only at 0.5 or below, e.g. a worm gear), and a V/f inverter "
+                    "without encoder cannot hold a load at zero speed (DC injection holds for seconds, nothing holds on a power cut): a mechanical "
+                    "brake on the motor shaft decides. See data.holding and holding_torque_motor_*.")
         if not profile_rows:
             period = with_rotor["duration"]
             active = strokes*stroke_time
