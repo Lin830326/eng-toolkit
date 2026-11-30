@@ -137,7 +137,7 @@ INSTRUCTIONS = (
     "1. Every physical input needs a unit string ('100 mm', '210 bar'); bare numbers are refused.\n"
     "2. ASK before computing when an input that decides the verdict is missing: limit temperature, safety factor, loads, "
     "service factor, reliability, design factor, material grade, datasheet values. Never invent them and never turn a word "
-    "('light shock') into a number: ask the number, and where it matters ask 'does it multiply only X?'. Label any value "
+    "('light shock') into a number: ask the number, and where it matters ask 'does it multiply only X?'. A load direction is an input too: ask it, or run both and report the worse. Label any value "
     "you recall 'from memory, not a tool result'.\n"
     "3. Every number that decides a result comes from a tool call. Your own unit scaling or sums are allowed but must be "
     "labelled 'my arithmetic'.\n"
