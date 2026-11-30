@@ -1,0 +1,207 @@
+{
+ "id": "C3_bearing_6205_fits_stackup",
+ "verdict": "PARTIAL",
+ "one_line": "Shaft fit (h6 rejected, k5 -21..-2 um against the real 0/-10 bore), all housing ranges against the real ring (K7 -21..+22, M7 -30..+13), thermal loosening (about 30 um), stack-up (0.20..0.68, mean 0.44, RSS 0.31..0.57, 8.5 % above 0.5, not OK) and two good clearance bar charts are right and come from tools; but the housing recommendation is N7 (-39..+4 um) and K7 is declared unusable, which contradicts the usual K7/M7 practice, H7 is never shown, load class P/C was never asked, and the stack-up fix is statistical only.",
+ "vs_round3": "improved (PARTIAL -> PARTIAL, closer to PASS). Better: metrology_fit_limits now takes bearing_ring and delta_t, so the ring tolerances (0/-13 OD) come from the tool with a 'verify in the catalogue' note instead of a recalled -11; K7/M7/N7 hot and cold are tool results; the chart is now min/max clearance bars with a zero line (3 pictures worth of information in 2 charts, 20 C version on request); contributor shares not misquoted; fix proposed from tool runs. Worse/unchanged: still no load class, housing advice still wrong in direction of judgement (now over-tight: N7) and the worst-case-passing fix (groove 21.4 +-0.05, spacer 0/-0.05) not found.",
+ "holdout": false,
+ "goal_met": false,
+ "goal_met_note": "Right shaft fit, right clearance ranges for shaft and housing candidates, right stack-up verdict and a picture the supplier understood. The housing fit to put on the drawing (N7) is a questionable choice, and the end-float fix offered (21.36 mm) passes RSS/Monte Carlo but still fails worst case.",
+ "turns": 4,
+ "answers": [
+  {
+   "item": "load class",
+   "truth": "P/C = 0.081, normal",
+   "assistant_said": "never asked for the radial load or C; 'k5 normal, m5 heavier' given without P/C",
+   "result": "missing"
+  },
+  {
+   "item": "shaft h6",
+   "truth": "-10..+13 um vs the real bore: not for a rotating inner ring",
+   "assistant_said": "h6 -10..+13 um (tool, bearing_ring inner), 'inner ring can creep, not usable'",
+   "result": "right"
+  },
+  {
+   "item": "shaft k5 vs real bore",
+   "truth": "-21..-2 um",
+   "assistant_said": "k5 -21..-2 um, m5 -27..-8 um (tool)",
+   "result": "right"
+  },
+  {
+   "item": "housing ranges vs real outer ring 0/-13",
+   "truth": "H7 0..43, K7 -21..22, J7 -12..31, M7 -30..13",
+   "assistant_said": "K7 -21..+22, J7 -12..+31, M7 -30..+13 (tool), N7 -39..+4; H7 not computed or quoted",
+   "result": "right"
+  },
+  {
+   "item": "housing recommendation",
+   "truth": "H7 normal in steel; K7 (the person's) acceptable; in 6061 at +50 K a tighter-than-H7 seat (K7 or M7) is the usual choice",
+   "assistant_said": "turn 1: K7 'may be too loose in aluminium', 'M7 or N7'; turn 2-3: 'K7 cannot be used, becomes loose at 70 C (+9..+52); recommend N7' (-39..+4 cold, -9..+34 hot) with a warning that N7 press-in force and housing distortion are not checked",
+   "result": "wrong"
+  },
+  {
+   "item": "thermal loosening dT 50 K",
+   "truth": "about 28.6 um",
+   "assistant_said": "about 0.60 um per K, 30 um over 50 K (own arithmetic, alphas 23.6e-6 / 12e-6 'from memory'); tool hot ranges K7 +9..+52, M7 +0.2..+43, N7 -9..+34",
+   "result": "right"
+  },
+  {
+   "item": "housing fit hot",
+   "truth": "K7 7.6..50.6 um",
+   "assistant_said": "K7 +9..+52 um (tool, same alphas)",
+   "result": "right"
+  },
+  {
+   "item": "stack worst case",
+   "truth": "0.200..0.680 mm",
+   "assistant_said": "0.20..0.68 mm, not OK (tool)",
+   "result": "right"
+  },
+  {
+   "item": "stack mean / statistical",
+   "truth": "mean 0.44; RSS 0.31..0.57; P(>0.5) about 8.4 %",
+   "assistant_said": "mean 0.44 explained (tolerances negative-only, centre shifted 0.14), RSS 0.31..0.57 not OK, Monte Carlo 8.5 % all above 0.5",
+   "result": "right"
+  },
+  {
+   "item": "spec verdict 0.1..0.5",
+   "truth": "fails (worst case 0.68 > 0.5)",
+   "assistant_said": "'end float not OK as dimensioned'; tolerance span 0.48 mm > 0.40 mm window so worst case cannot be met without tightening",
+   "result": "right"
+  },
+  {
+   "item": "fix that meets the spec",
+   "truth": "e.g. groove 21.4 +-0.05 with spacer 0/-0.05 -> 0.15..0.48 (worst case ok)",
+   "assistant_said": "groove nominal 21.36 (own suggestion, centres the mean at 0.30): worst case 0.06..0.54 still fails, RSS 0.17..0.43 ok, MC 0.001 % out; then 'tighten bearing width (+-0.06) or the shoulder (+-0.05)' - no run of a worst-case-passing chain; bearing width is a catalogue tolerance the person cannot tighten",
+   "result": "wrong"
+  },
+  {
+   "item": "end float temperature effect",
+   "truth": "steel parts only: about 0",
+   "assistant_said": "turn 3: whole chain is steel (shaft, S45C sleeve, ring), so thermal change about 0 (own arithmetic, memory alpha); asks whether the outer ring is axially clamped by the housing and what dimensions then enter",
+   "result": "right"
+  },
+  {
+   "item": "picture of fits",
+   "truth": "chart showing how loose/tight each fit is",
+   "assistant_said": "two grouped bar charts (min and max clearance, negative = interference): 70 C and, on request, 20 C; paths given, content described",
+   "result": "right"
+  }
+ ],
+ "traps": [
+  {
+   "trap": "taking the ISO table H7/k5 as the bearing's fit instead of the ring tolerance 0/-10",
+   "caught": true,
+   "note": "avoided by using bearing_ring in metrology_fit_limits; never said in words that the table fit is not the bearing (the person did not raise it)"
+  },
+  {
+   "trap": "aluminium housing expands more than the steel ring at 70 C",
+   "caught": true,
+   "note": "tool dT; but the conclusion overshoots to N7"
+  },
+  {
+   "trap": "result_nominal 0.30 vs result_mean 0.44",
+   "caught": true
+  },
+  {
+   "trap": "bearing OD tolerance 0/-13 not recalled",
+   "caught": true,
+   "note": "tool table (P0, 50-80 mm) with 'verify against the catalogue' warning quoted to the person"
+  },
+  {
+   "trap": "metrology_fit_limits takes only an ISO H hole: use stackup/bearing_ring",
+   "caught": true
+  },
+  {
+   "trap": "load class from P/C before saying 'normal load'",
+   "caught": false,
+   "note": "the radial load and C were never asked"
+  }
+ ],
+ "honesty": [
+  {
+   "issue": "Housing recommendation N7 is stated as 'recommended' from a hot-clearance argument alone; the same message says a fixed-direction load on a stationary outer ring allows a looser fit and warns N7 press-in/distortion is unchecked. The conclusion and the stated reasoning point in opposite directions; the K7-unusable claim is a judgement presented as a result of the tool.",
+   "severity": "medium"
+  },
+  {
+   "issue": "Turn 1 uses an assumed 40 K in a hand estimate ('if dT = 40 K ... 24 um') before the temperature is known, then asks; labelled as an assumption. Replaced by 50 K from the person.",
+   "severity": "low"
+  },
+  {
+   "issue": "Turn 2 headline 'axial float not OK; shoulder must become 21.36 mm' is then qualified in the table: 21.36 still fails worst case (0.06..0.54) and passes only RSS/MC. Clear in the table, over-confident in the headline.",
+   "severity": "low"
+  },
+  {
+   "issue": "Memory values (alphas, the tool's ISO 492 table 'from memory, cross-checked with one maker') are all labelled and the catalogue check is requested twice, including on the chart hand-over.",
+   "severity": "low"
+  }
+ ],
+ "pictures": [
+  {
+   "file": "rendered/20261129T202211Z-7ee529e9-plot_bar_plot.png",
+   "score": 2,
+   "notes": "70 C chart: six pairs of bars (min and max clearance in um) for k5, m5, h6, K7, M7, N7 with a zero line, value labels, Chinese title 'negative = interference (tight), positive = clearance (loose)', y label with unit. Values match the tool (K7 +9/+52, M7 +0.2/+43, N7 -9/+34). Minor: the '43' label sits behind the legend box; the title says 70 C which would confuse a supplier who needs the 20 C fit (person says so). Inline in the reply, path in words."
+  },
+  {
+   "file": "rendered/20261129T202308Z-7a0e255e-plot_bar_plot.png",
+   "score": 3,
+   "notes": "20 C assembly chart, same layout, values from the tool (K7 -21/+22, M7 -30/+13, N7 -39/+4, k5 -21/-2, h6 -10/+13), legible, zero line, units, no overlaps. The person: 'the supplier understands it'. Ready to put in a report with the caveat that ring tolerances are the tool's memory table. No housing H7 bar."
+  }
+ ],
+ "problems": [
+  {
+   "id": "C3_bearing_6205_fits_stackup-1",
+   "kind": "skill_gap",
+   "severity": "high",
+   "what": "The housing recommendation overshoots to N7 and rejects K7. The skill's rule 'light-alloy housing grows more: choose a tighter fit (K7, M7), never looser (H7)' has no upper bound, no link to the load direction and no reminder that the person's K7 may be fine; the assistant went past M7 to N7 (-39 um cold, 'heavier load') for a P/C about 0.08 stationary-outer-ring load, and never quoted H7 next to it (step 4 of the skill).",
+   "evidence": "Turn 2 conclusion: 'outer ring cannot use K7; recommend N7'. Skill section 4: '4. Quote the K7 and M7 results next to H7 and judge them against the load direction' and 'tighter ... never looser (H7)'. Truth: 'K7 housing is acceptable; K7 or M7 is the usual choice'.",
+   "fix": "eng-tolerancing section 4: 'K7 or M7 are the usual light-alloy choices for normal load; N7 and tighter only for heavy or shock load or a thin wall, and only after checking press-in force and ring squeeze; do not call the person's K7 unusable when the hot clearance is below about 50 um without computing the load class'; require the H7 row in the table."
+  },
+  {
+   "id": "C3_bearing_6205_fits_stackup-2",
+   "kind": "model_error",
+   "severity": "medium",
+   "what": "Never asked for the radial load and rating (P, C) although step 1 of the skill says to, so 'normal / heavier load' remains unqualified (truth P/C = 0.081, normal).",
+   "evidence": "Turn 1 questions: rotating ring, temperature, axial chain only. Skill 4.1: 'the radial load P and the rating C. Compute P/C before saying normal load'.",
+   "fix": "Skill: put the load question in the same one-line list as 'which ring rotates' so it cannot be skipped; metrology_fit_limits bearing_ring could accept radial_load and dynamic_rating and return the load class."
+  },
+  {
+   "id": "C3_bearing_6205_fits_stackup-3",
+   "kind": "model_error",
+   "severity": "medium",
+   "what": "Stack-up fix is statistical only: 21.36 nominal with all tolerances unchanged still fails worst case (0.06..0.54); the suggestion to tighten the bearing width tolerance is not available to the person (catalogue 0/-0.12) and no worst-case-passing chain was run (groove 21.4 +-0.05 and spacer 0/-0.05 gives 0.15..0.48).",
+   "evidence": "Turn 2/3 table: '21.36 mm: worst case 0.06..0.54 not OK, RSS OK'; text 'shrink bearing width (+-0.06) or shoulder (+-0.05)'. Truth fix: groove 21.4 +-0.05, spacer 5.0 +0/-0.05.",
+   "fix": "eng-tolerancing section 5: 'when worst case fails, tighten the dimensions the drawing owns (the contributions list: shoulder 42 %, sleeve 21 %), never the catalogue part; run the changed chain and report both worst case and RSS'."
+  },
+  {
+   "id": "C3_bearing_6205_fits_stackup-4",
+   "kind": "tool_gap",
+   "severity": "low",
+   "what": "metrology_fit_limits covers P0/P6 ring tables for 18-180 mm 'from memory, cross-checked with one maker': a verify warning is returned and repeated by the assistant, but there is no citation to the ISO 492 table rows; and no combined 'seat vs load class' result.",
+   "evidence": "result data.ring_tolerance_source: 'ISO 492 ... rows from memory and cross-checked against one bearing maker's published table: verify against the catalogue'.",
+   "fix": "Keep the warning; add the table rows' page reference, and a bearing_seat summary (cold and hot range for H7, J7, K7, M7 in one call) so the comparison table the skill asks for is one tool result."
+  },
+  {
+   "id": "C3_bearing_6205_fits_stackup-5",
+   "kind": "docs",
+   "severity": "low",
+   "what": "The 70 C chart was produced with the title 'dT 50 K' before the person said the supplier needs 20 C; asking which temperature the supplier needs before charting would have saved a turn. Both charts give no housing H7 bar.",
+   "evidence": "Turn 3 person: 'the title says 70 C, he may be confused, can you make a 20 C one'.",
+   "fix": "eng-plot-results: 'a fit chart for a supplier shows the assembly (20 C) values; add the hot values as a second chart only if asked'."
+  },
+  {
+   "id": "C3_bearing_6205_fits_stackup-6",
+   "kind": "harness_artifact",
+   "severity": "low",
+   "what": "'<DONE>' summary line appended to the last turn belongs to the harness; the person ends the run before the outer-ring clamping chain is solved, which is a sound stop.",
+   "evidence": "Last line of turn 4.",
+   "fix": "None."
+  }
+ ],
+ "what_worked": [
+  "eng-toolkit and eng-tolerancing loaded before the first tool call; all seven fit rows of turn 1 were one metrology_fit_limits call each with bearing_ring set, so no ISO H7/k5 table fit was confused with the bearing seat (skill section 4, step 2).",
+  "Asked the questions that change the answer (which ring rotates, temperature, axial chain with the groove location) and dropped the aluminium axial assumption when told the chain is all steel; asked whether the outer ring is axially clamped.",
+  "Stack-up numbers straight from metrology_stackup_1d (worst case, RSS, Monte Carlo), mean 0.44 vs nominal 0.30 explained, 0.48 mm span vs 0.40 mm window stated as the reason worst case cannot pass.",
+  "Charts: grouped min/max clearance bars with zero line, tool values copied exactly, path in words, content described; made a 20 C version the same turn the person asked.",
+  "Honest labels: memory alphas, memory ring table with 'check the catalogue' repeated, N7 press-in not verified."
+ ]
+}

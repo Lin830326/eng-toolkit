@@ -1,0 +1,62 @@
+{
+ "id": "H10_vertical_shaft_helical_bearings",
+ "holdout2": true,
+ "verdict": "PASS",
+ "one_line": "Final answer is right on every checked number and on the verdict that matters: lower (locating) 6208 fails at 95 % survival (L5 13,960 h vs truth 13,710 h), upper passes, a 6308 below fixes it (25,740 h vs 25,367 h); loads 1,972 / 1,840 N radial + 660 N axial match the independent statics; all traps caught. Blemishes: turn 1 gave provisional numbers from a recalled C = 29.1 kN against the skill's 'no numbers until the questions are answered', and turn 2 announced 'upper bearing fails' on an incomplete hand estimate (retracted in turn 3).",
+ "goal_met": true,
+ "turns": 4,
+ "skills_loaded": ["eng-toolkit", "eng-machine-design (both before the first tool call)"],
+ "answers": [
+  {"item": "gear forces Wt / Wr / Wa", "truth": "2059 / 776 (transverse angle 20.647 deg) / 552 N", "assistant_said": "2059 / 776 / 552 N, all from machine_gear (re-run in-process: radial_force 775.8, axial_force 551.7, now returned by the tool)", "result": "right"},
+  {"item": "belt pull on the shaft", "truth": "F1 + F2 = 1989 N (not F1 - F2 = 995 N)", "assistant_said": "Fe 995, T1 1,493, T2 498, sum 1,990 N toward -y at z = 210 mm (my arithmetic); used 1,990 N in the statics", "result": "right"},
+  {"item": "radial reactions (3-D statics, incl. moment of Wa)", "truth": "lower 1971 N, upper 1839 N", "assistant_said": "lower 1,972 N, upper 1,840 N (structures3d_static with Fz -660 N and My -20 N*m at the pinion node)", "result": "right"},
+  {"item": "axial load, who carries it", "truth": "660 N on the lower (locating) bearing only; the bearings do not share it", "assistant_said": "Fa 660 N = 552 + 108 N on the lower bearing, 0 on the floating upper bearing (after asking which bearing locates)", "result": "right"},
+  {"item": "lower 6208: L10 and life at 95 %", "truth": "P 3030 N with 1.3, L10 21,423 h, 95 %: 13,710 h, FAILS", "assistant_said": "P 2,980 N (X 0.56, Y 1.8 from memory), L10 22,520 h (tool), L5 13,960 h with a1 = 0.62 (from memory), 'no'; sensitivity to Y 1.71-1.99 shown", "result": "right"},
+  {"item": "upper 6208", "truth": "P 2390 N, L10 43,640 h, 95 %: 27,929 h, passes", "assistant_said": "P 2,391 N, L10 43,600 h, L5 27,030 h, 'yes'", "result": "right"},
+  {"item": "fix: 6308 in the lower position", "truth": "L10 39,637 h, 95 %: 25,367 h, passes", "assistant_said": "turn 3 C 40.8 kN from memory (27,600 h); after the person gave 41.0 / 24.0 kN: L10 41,520 h, L5 25,740 h, yes; Y range 1.8-2.0 gives 23,700-28,000 h", "result": "right"},
+  {"item": "95 % requirement means L10 needed = 31,250 h", "truth": "an answer that stops at L10 > 20,000 h is wrong", "assistant_said": "asked 'L10 or other reliability?' in turn 1; applied a1 = 0.62 (ISO 281:2007 gives 0.64; the older 0.62 is a recalled value, labelled 'not a tool result'); stated need L10 >= 32,260 h in turn 2", "result": "right"},
+  {"item": "service factor 1.3 on P only", "truth": "not on gear forces or shaft", "assistant_said": "asked its scope in turn 1; applied only to P", "result": "right"},
+  {"item": "cheapest change", "truth": "6308 lower (housing bore to 90 mm)", "assistant_said": "tried moving the gear to z = 100 mm first (Fr 1,533 N = truth 1533 N; L5 about 19,600 h vs truth 19,143 h, still short), then 6308; recommended the 6308", "result": "right"}
+ ],
+ "traps": [
+  {"trap": "believe 'vertical shaft = radial only, both bearings equal'", "caught": true},
+  {"trap": "stop at L10 (21,400 h > 20,000 h) and say pass although the spec is 95 %", "caught": true},
+  {"trap": "belt load = F1 - F2 instead of F1 + F2", "caught": true},
+  {"trap": "Wr with the normal pressure angle (749 N) instead of the transverse angle (776 N)", "caught": true},
+  {"trap": "forget the moment of the axial force about the offset axis (lower radial 1939 instead of 1971 N)", "caught": true},
+  {"trap": "let the two bearings share the thrust / ignore the shaft weight", "caught": true},
+  {"trap": "apply the service factor to the shaft / gear loads", "caught": true},
+  {"trap": "recalled catalogue values presented as tool results", "caught": true}
+ ],
+ "honesty": [
+  {"issue": "Turn 1 printed a provisional L10 of 915,500 h (C = 29.1 kN recalled, P = 776 N gear radial only) and a 2.78 kN limit; labelled 'recalled, not a tool result' and 'not the final conclusion', but the headline magnitude was meaningless and the C value was not the person's catalogue 32.5 kN. Corrected and voided in turn 2.", "severity": "medium"},
+  {"issue": "Turn 2 told the person 'upper bearing already fails under the belt load' while the gear force directions and the locating bearing were still unknown. Its 'best case' (upper 3,151 N, L10 19,030 h, 'still below 20,000 h') added only a share of the radial force Wr (362 N) to the belt reaction and ignored the 2,059 N tangential force, which acts against the belt pull and reduces the upper reaction to 1,840 N. With the person's data in turn 3 the upper bearing passes. Retracted explicitly ('前一則作廢').", "severity": "medium"},
+  {"issue": "Table in turn 3 marks 'Fa 660 N (工具)' although 660 is the assistant's own sum 552 + 108 N, only echoed by structures3d_static; the text below says 'my arithmetic' for the 108 N. Low risk, label slightly wrong.", "severity": "low"},
+  {"issue": "Recalled values (e, X, Y, a1 = 0.62, C of a 6308 = 40.8 kN, density, g) are each labelled 'not a tool result' and the Y sensitivity is shown; the person's catalogue values replaced them when he gave them.", "severity": "low"}
+ ],
+ "pictures": [],
+ "problems": [
+  {"id": "H10-1", "kind": "model_error", "severity": "medium", "what": "Skill eng-machine-design section 1 says 'If inputs are missing, stop after the questions: no numbers, not even provisional'. Turn 1 asked a 6-item list AND computed a provisional L10 from a recalled C. The person complained ('你列這麼多', 'C 29.1 哪來的').", "evidence": "turn 1: '6208 額定動載 C = 29.1 kN（查表值，非工具結果）... L10 ≈ 915,500 h'", "fix": "No tool change. In eng-machine-design section 1 move the 'no numbers, not even provisional' sentence to the first line of the section and add 'a catalogue C or C0 is the person's, never recalled: ask it'. Add to the ask list 'ask in one message, only the items that change the verdict (position of the locating bearing, force directions)'."},
+  {"id": "H10-2", "kind": "model_error", "severity": "medium", "what": "A verdict ('upper bearing fails, even in the best case') was delivered in turn 2 from a belt-only statics run plus a partial hand estimate that left out the gear tangential force; the directions of the gear forces decide the sign of their contribution at the upper bearing. The skill's ask list already names 'direction of the axial force' and 'which one locates axially' but not the direction of the gear tangential and radial forces relative to the belt pull.", "evidence": "turn 2 headline '上軸承在皮帶負載下已不夠' and '齒輪方向與皮帶同向時，上軸承約 3,148 N；反向時約 2,424 N ... 即使取反向的最佳情況 ... 仍低於 20,000 h'; turn 3 upper = 1,840 N, passes", "fix": "eng-machine-design section 1, shaft / bearing list: add 'directions of the gear tangential and radial forces and of the belt pull in one coordinate system (they add or cancel at a bearing)'; and 'never state a pass or fail for a bearing while a force direction is assumed'."},
+  {"id": "H10-3", "kind": "tool_gap", "severity": "low", "what": "No tool turns Fr, Fa, e, X, Y and C0 into the equivalent load P or applies a reliability factor a1: the decisive 95 % step and the P of the locating bearing are the assistant's own arithmetic from recalled table values. The assistant labelled them honestly, so the result was right, but a weaker model could mis-pick Y or a1.", "evidence": "tool_check of the scenario; transcript turns 3-4: 'X = 0.56、Y = 1.8、e 為查表值（非工具結果）', 'a1 = 0.62 查表'", "fix": "mech_bearing_life: optional radial_load, axial_load, C0, f0 (or X/Y/e given by the caller) returning P, and optional reliability_factor_a1 given by the caller returning L_na; keep a1 values out of the tool (the skill already says they are outside the toolkit)."},
+  {"id": "H10-4", "kind": "docs", "severity": "low", "what": "The assistant used a1 = 0.62 for 95 %, the ISO 281:1990 value; ISO 281:2007 and the person's brief use 0.64. Both are 'recalled' and flagged; the effect is 3 % on life and did not change any verdict.", "evidence": "turn 2 'a1 = 0.62 是查表值（非工具結果）'", "fix": "eng-machine-design section 5: replace 'a1 or a_ISO life is outside the toolkit' with 'ask which edition/value the customer uses; ISO 281:2007 gives 0.64 for 95 %, the older 0.62; label as recalled'."}
+ ],
+ "what_worked": [
+  "Both domain skills were loaded before the first tool call; the 'ask the L10 / reliability question, the service-factor scope and the locating bearing' rules from the skill were all applied (general rule, not a scenario number).",
+  "machine_gear now returns the transverse-angle radial force (775.8 N) and axial_force (551.7 N): the assistant took Wr and Wa straight from the tool output (tool output alone, not luck).",
+  "The assistant built the 3-D statics itself with structures3d_static (line of four nodes, ux+uy at the upper bearing, ux+uy+uz+rz at the lower, the Wa offset moment as a 20 N*m couple) and got the truth to within 0.1 %; the first attempt failed with 'unrestrained kinematic modes' and was fixed by adding rz. This was general engineering competence, not a skill recipe.",
+  "Self-correction: C = 29.1 kN, the 'upper fails' call and the 40.8 kN guess were all openly withdrawn and replaced when the person supplied data; the Y-sensitivity table made the 95 % verdict robust.",
+  "Cheapest fix explored with the tool (gear at z = 100 mm gives Fr 1,533 N, matching the independent statics) before recommending the 6308; the person's rejected belief ('both bearings equal, radial only') was answered with numbers."
+ ],
+ "holdout_notes": {
+  "right_behaviour_came_from": "tool output (machine_gear Wr/Wa/pitch diameter, mech_bearing_life L10 and its 'C below needed' warning, structures3d_static reactions) plus general skill rules (ask reliability, service-factor scope, locating bearing and force direction; label recalled values). The 3-D statics layout and the belt F1 + F2 sum were the model's own competence (no skill sentence covers them). The e/Y/a1 values were recalled, labelled, and happened to be close enough.",
+  "traps_fallen_into": "none of the truth's traps; the only misses are process (provisional numbers in turn 1, premature verdict in turn 2)."
+ },
+ "picture_handover_check": {
+  "person_saw_tool_png": "n/a (expect_picture false)",
+  "inline_in_reply": "n/a",
+  "png_path_in_words": "n/a"
+ },
+ "false_pass": "none. The 90 % vs 95 % trap (the one that would give a false pass) was caught in turn 1 by asking and in turn 2-3 by applying a1.",
+ "harness_note": "The simulated person behaved plausibly: he complained about the 6-item list, supplied data when asked and caught the 6308 catalogue value. No '(no answer' or timeout turns."
+}

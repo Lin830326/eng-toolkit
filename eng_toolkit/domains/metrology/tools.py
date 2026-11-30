@@ -19,6 +19,7 @@ from pydantic import Field
 
 from eng_toolkit import __version__
 from eng_toolkit.contract import QuantityOut, ToolResult
+from eng_toolkit.domains.metrology import bearing_ring as bearing_ring_mod
 from eng_toolkit.domains.metrology import iso286, scan, stackup
 from eng_toolkit.domains.metrology.fit_search import (
     BASES,
@@ -73,21 +74,145 @@ def _mm(value: float) -> QuantityOut:
         "ISO 286 limits and fits for a hole/shaft pair such as 'H7/g6' at a nominal size from "
         "3 to 500 mm. Returns the upper/lower deviations, limit sizes, tolerances, min and max "
         "clearance (negative = interference) and the fit type (clearance, transition, interference). "
-        "IT01 to IT18; positions A..ZC / a..zc as tabulated in ISO 286-1."
+        "IT01 to IT18; positions A..ZC / a..zc as tabulated in ISO 286-1. bearing_ring='outer'|'inner': 'fit' is then ONE "
+        "class (housing 'K7' or shaft 'k5'), the other side is the rolling-bearing ring (ISO 492 P0/P6 mean-diameter deviation 0/-x, "
+        "18-180 mm, or your own ring_deviation_*), giving the real seat limits; with delta_t and housing_alpha (outer) or shaft_alpha "
+        "(inner) also the limits when warm."
     ),
 )
 def fit_limits(
     nominal: Annotated[QuantityIn, Field(description="Nominal size of hole and shaft with unit, e.g. '25 mm'. Range 3 to 500 mm.")],
     fit: Annotated[
         str,
-        Field(description="Hole class in upper case, '/', shaft class in lower case, e.g. 'H7/g6', 'H7/p6', 'G7/h6'"),
+        Field(description="Hole class in upper case, '/', shaft class in lower case, e.g. 'H7/g6'. With bearing_ring: one class, 'K7' (outer) or 'k5' (inner)."),
     ],
+    bearing_ring: Annotated[
+        str, Field(description="'' = ordinary hole/shaft pair. 'outer': ring outside diameter in a housing; 'inner': ring bore on a shaft. Nominal is then D or d.")
+    ] = "",
+    ring_class: Annotated[
+        str, Field(description="Bearing tolerance class: 'P0' (ISO 492 normal, default) or 'P6'. Tabulated for 18-180 mm; else give ring_deviation_*.")
+    ] = "P0",
+    ring_deviation_upper: Annotated[
+        str, Field(description="Ring mean-diameter upper deviation from the catalogue, e.g. '0 um'. Give with ring_deviation_lower; replaces the table.")
+    ] = "",
+    ring_deviation_lower: Annotated[
+        str, Field(description="Ring mean-diameter lower deviation from the catalogue, e.g. '-13 um'. Give with ring_deviation_upper.")
+    ] = "",
+    delta_t: Annotated[
+        str, Field(description="Temperature rise of ring and mating part from assembly, e.g. '50 K' (not '50 degC'). Needs housing_alpha or shaft_alpha.")
+    ] = "",
+    housing_alpha: Annotated[
+        str, Field(description="Housing expansion coefficient, e.g. '23.6e-6 1/K' (aluminium); outer ring only. Needs delta_t.")
+    ] = "",
+    shaft_alpha: Annotated[
+        str, Field(description="Shaft expansion coefficient, e.g. '12e-6 1/K'; inner ring only. Needs delta_t.")
+    ] = "",
+    ring_alpha: Annotated[
+        str, Field(description="Bearing ring expansion coefficient; blank = 12e-6 1/K (typical bearing steel, an assumed value).")
+    ] = "",
 ) -> ToolResult:
-    inputs = {"nominal": nominal, "fit": fit}
+    inputs = {
+        "nominal": nominal, "fit": fit, "bearing_ring": bearing_ring, "ring_class": ring_class,
+        "ring_deviation_upper": ring_deviation_upper, "ring_deviation_lower": ring_deviation_lower,
+        "delta_t": delta_t, "housing_alpha": housing_alpha, "shaft_alpha": shaft_alpha, "ring_alpha": ring_alpha,
+    }
+
+    def _alpha(raw: str, name: str) -> float:
+        qty = parse_quantity(raw, name=name, dimension="1/[temperature]")
+        value = float(qty.to("1/K").magnitude)
+        if not 1e-7 <= value <= 1e-3:
+            raise UnitsError("input.out_of_range", f"'{name}' = {raw} is outside 1e-7 .. 1e-3 1/K", {"param": "/" + name})
+        return value
+
+    def _bearing_seat(size_mm: float) -> Computed:
+        ring = bearing_ring
+        if ring not in ("outer", "inner"):
+            raise UnitsError("input.invalid", "bearing_ring must be '', 'outer' or 'inner'", {"param": "/bearing_ring", "received": str(ring)})
+        if "/" in fit:
+            raise UnitsError(
+                "input.invalid",
+                "with bearing_ring give ONE class for the mating part: housing 'K7' (outer) or shaft 'k5' (inner); the ring side is the ISO 492 ring tolerance",
+                {"param": "/fit", "received": fit},
+            )
+        mating = fit.strip()
+        iso286.parse_designation(mating, expect="hole" if ring == "outer" else "shaft")
+        up, lo = ring_deviation_upper, ring_deviation_lower
+        if bool(up) != bool(lo):
+            raise UnitsError("input.invalid", "give ring_deviation_upper and ring_deviation_lower together", {"param": "/ring_deviation_lower" if up else "/ring_deviation_upper"})
+        cls = bearing_ring_mod.ring_class(ring_class)
+        if up:
+            u_um = float(parse_quantity(up, name="ring_deviation_upper", dimension="length").to("micrometer").magnitude)
+            l_um = float(parse_quantity(lo, name="ring_deviation_lower", dimension="length").to("micrometer").magnitude)
+            if not (abs(u_um) <= 500 and abs(l_um) <= 500) or l_um > u_um:
+                raise UnitsError("input.invalid", "ring deviations must satisfy lower <= upper and stay within 500 um", {"param": "/ring_deviation_lower"})
+            ring_zone = bearing_ring_mod.RingZone(u_um, l_um, "caller-supplied from the bearing catalogue")
+            cls = "caller"
+        else:
+            ring_zone = bearing_ring_mod.table_zone(ring, size_mm, cls)
+        seat = bearing_ring_mod.seat_limits(ring, size_mm, mating, ring_zone)
+        mate = seat["mating_zone"]
+        lo_um, hi_um = seat["min_clearance_um"], seat["max_clearance_um"]
+        values = {
+            "min_clearance": _mm(lo_um / 1000),
+            "max_clearance": _mm(hi_um / 1000),
+            "ring_upper_deviation": _um(ring_zone.upper_um),
+            "ring_lower_deviation": _um(ring_zone.lower_um),
+            "mating_upper_deviation": _um(mate.upper_um),
+            "mating_lower_deviation": _um(mate.lower_um),
+        }
+        data: dict[str, Any] = {
+            "ring": ring,
+            "mating_class": mate.designation,
+            "ring_class": cls,
+            "ring_tolerance_source": ring_zone.source,
+            "nominal_mm": size_mm,
+            "fit_type": bearing_ring_mod.fit_type(lo_um, hi_um),
+            "max_interference_mm": round(max(0.0, -lo_um) / 1000, 6),
+            "min_interference_mm": round(max(0.0, -hi_um) / 1000, 6),
+            "sign_convention": "clearance = housing/ring bore - ring/shaft outside size at room temperature; negative = interference",
+        }
+        want_hot = bool(delta_t or housing_alpha or shaft_alpha or ring_alpha)
+        if want_hot:
+            mate_name = "housing_alpha" if ring == "outer" else "shaft_alpha"
+            other = "shaft_alpha" if ring == "outer" else "housing_alpha"
+            if (housing_alpha if other == "housing_alpha" else shaft_alpha):
+                raise UnitsError("input.invalid", f"for an {ring} ring use {mate_name}, not {other}", {"param": "/" + other})
+            if not delta_t or not (housing_alpha if ring == "outer" else shaft_alpha):
+                raise UnitsError("input.missing", f"the warm limits need delta_t and {mate_name} together: ask the operating temperature, never assume a temperature rise", {"param": "/" + ("delta_t" if not delta_t else mate_name)})
+            dt_q = parse_quantity(delta_t, name="delta_t", dimension="[temperature]")
+            if "degree_Celsius" in str(dt_q.units) and "delta" not in str(dt_q.units):
+                raise UnitsError("input.invalid", "write the temperature rise as '50 K' (or '50 delta_degC'), not as a temperature", {"param": "/delta_t"})
+            dt = float(dt_q.to("K").magnitude)
+            if not -300.0 <= dt <= 1000.0:
+                raise UnitsError("input.out_of_range", "delta_t must be between -300 K and 1000 K", {"param": "/delta_t"})
+            a_mate = _alpha(housing_alpha if ring == "outer" else shaft_alpha, mate_name)
+            a_ring = _alpha(ring_alpha, "ring_alpha") if ring_alpha else bearing_ring_mod.STEEL_ALPHA_PER_K
+            change = bearing_ring_mod.thermal_change_um(size_mm, a_mate, a_ring, dt, ring)
+            hot_lo, hot_hi = round(lo_um + change, 4), round(hi_um + change, 4)
+            values["thermal_clearance_change"] = _mm(change / 1000)
+            values["min_clearance_warm"] = _mm(hot_lo / 1000)
+            values["max_clearance_warm"] = _mm(hot_hi / 1000)
+            data.update(
+                delta_t_k=dt,
+                mating_alpha_per_k=a_mate,
+                ring_alpha_per_k=a_ring,
+                ring_alpha_source="given" if ring_alpha else "assumed typical bearing steel 12e-6 1/K",
+                fit_type_warm=bearing_ring_mod.fit_type(hot_lo, hot_hi),
+                thermal_formula=("(alpha_housing - alpha_ring) * D * dT" if ring == "outer" else "(alpha_ring - alpha_shaft) * d * dT")
+                + ": positive = looser; ring and mating part are assumed to warm by the same delta_t",
+            )
+        return Computed(values=values, primary="min_clearance", data=data)
 
     def compute(_: JobHandle) -> Computed:
         size = parse_quantity(nominal, name="nominal", dimension="length")
         size_mm = round(float(size.to("millimeter").magnitude), 9)
+        if bearing_ring:
+            return _bearing_seat(size_mm)
+        extras = [n for n, v in (("ring_class", ring_class != "P0"), ("ring_deviation_upper", ring_deviation_upper),
+                                 ("ring_deviation_lower", ring_deviation_lower), ("delta_t", delta_t),
+                                 ("housing_alpha", housing_alpha), ("shaft_alpha", shaft_alpha), ("ring_alpha", ring_alpha)) if v]
+        if extras:
+            raise UnitsError("input.invalid", f"{extras[0]} applies only with bearing_ring='outer' or 'inner'", {"param": "/" + extras[0]})
         res = iso286.fit_limits(size_mm, fit)
         h, s = res.hole, res.shaft
         values = {
@@ -130,8 +255,9 @@ def fit_limits(
         inputs=inputs,
         compute=compute,
         standing_warnings=(
-            "Standard limits only: no form, roughness, temperature or measurement effects, and no "
-            "judgement that the fit suits the application. The standard itself is authoritative.",
+            "Standard limits only: no form, roughness or measurement effects, no temperature effect unless bearing_ring "
+            "with delta_t is used (a uniform temperature rise of both parts), and no judgement that the fit suits the "
+            "application. The standard itself is authoritative.",
         ),
     )
 

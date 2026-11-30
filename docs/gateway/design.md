@@ -74,3 +74,27 @@ parameter `inline_image` (default true: `plot_xy`, `plot_panels`, `plot_bar`, `g
 * `inline_image=false`, a refusal, a result without a PNG (`plot_*` with `format="svg"`, `preview="none"`) and an unreadable file
   all return the plain result. The parameter is not part of the hashed inputs.
 * Tested through an in-process FastMCP client in `tests/test_plot_inline_image.py`.
+
+## Server instructions (`INSTRUCTIONS`)
+
+`eng_toolkit/gateway/server.py` sends a short text to every client at connect time, so that an assistant that never opens a
+skill still sees the hard rules. It is plain ASCII and at most `MAX_INSTRUCTIONS_BYTES` (3200) bytes; the tests in
+`tests/test_gateway_instructions.py` check each rule by keyword. The rules, in order:
+
+1. a unit string on every physical input; 2. ask before computing when a deciding input is missing (a service factor, a
+reliability, a design factor and a limit temperature are numbers to ask: never turn a word such as "light shock" into one, and
+ask "does it multiply only X?"); 3. every deciding number comes from a tool call, own arithmetic is labelled; 4. load the
+`eng-toolkit` skill and the matching domain skill first; 5. pictures are PNG, never hand-written; 6. read the result's own
+fields (warnings, assumptions, `not_performed`, caps, zeros and nulls) before saying "passed"; 7. a refusal is a result.
+
+Added after UAT round 3 (28 conversations):
+
+8. a simplification from the person that changes the physics (a load on a sloped surface given as vertical, "no process force"
+   while something is held) is not followed silently: say what it changes, check it against the skill's rule, run the correct case;
+9. the verdict agrees with the assistant's own checklist: if every checked row passes the verdict is pass, with the open points as
+   caveats; a question for a vendor is a caveat, never an invented blocker;
+10. no code or safety factor the person did not give, and no factor given for one purpose (bearings) applied to another (shaft);
+11. before building a part in CAD ask the hole positions with their datum, the thickness and the radii; before designing a control
+    loop ask the load inertia, the current limit and the step size;
+12. reply in the language the person writes in. The acceptance runner gives the assistant no language instruction of its own, so
+    this rule is what keeps a Traditional Chinese user-level rule from reaching an English-speaking person.

@@ -142,6 +142,36 @@ def plan_from_spec(
     return Plan(taps, beta, cut, narrow, notes)
 
 
+ATTENUATION_MARGIN_DB = 0.1  # a Kaiser design from a specification must measure at least the asked attenuation plus this
+REFINE_STEPS = 80  # at most this many extra taps (each in steps of 1, or 2 for an odd-length type) are tried
+
+
+def refine_kaiser(response: str, plan: Plan, pass_bands: list[tuple[float, float]], stop_bands: list[tuple[float, float]], fs: float,
+                  attenuation_db: float, ripple_db: float, max_taps: int) -> tuple[int, dict]:
+    """The smallest tap count at or above the formula's whose measured stopband attenuation reaches ``attenuation_db`` + ``ATTENUATION_MARGIN_DB``
+    (and whose passband deviation is within ``ripple_db`` when that is given).  The closed-form order (Kaiser 1974) is an estimate: it lands a
+    few tenths of a dB short at some specifications, and the measured attenuation is not monotonic in the taps, so the count is stepped up
+    from the estimate until the measurement passes.  Returns (taps, what was done)."""
+    stride = 2 if response in ("highpass", "bandstop") else 1
+    wc = [2.0 * math.pi * c / fs for c in plan.cutoffs_hz]
+    tried = 0
+    taps, last = plan.taps, {}
+    for step in range(REFINE_STEPS + 1):
+        taps = plan.taps + step * stride
+        if taps > max_taps:
+            taps -= stride
+            break
+        tried += 1
+        last = measure(design(response, wc, taps, "kaiser", plan.beta), response, fs, pass_bands, stop_bands)
+        att_ok = last.get("stopband_attenuation_db", attenuation_db + 1.0) >= attenuation_db + ATTENUATION_MARGIN_DB
+        rip_ok = ripple_db <= 0.0 or last.get("passband_max_deviation_db", 0.0) <= ripple_db * (1.0 + 1e-6)
+        if att_ok and rip_ok:
+            return taps, {"taps_from_formula": plan.taps, "taps_used": taps, "extra_taps": taps - plan.taps, "evaluations": tried, "reached": True,
+                          "margin_db": ATTENUATION_MARGIN_DB, "measured_attenuation_db": last.get("stopband_attenuation_db")}
+    return plan.taps, {"taps_from_formula": plan.taps, "taps_used": plan.taps, "extra_taps": 0, "evaluations": tried, "reached": False, "margin_db": ATTENUATION_MARGIN_DB,
+                       "note": f"no tap count from {plan.taps} to {taps} reached the attenuation plus the {ATTENUATION_MARGIN_DB:g} dB margin; the formula's count is returned"}
+
+
 def estimated_transition_hz(window: str, taps: int, beta: float, fs: float) -> float:
     """Transition width (Hz) of a window design with ``taps`` taps from the same tables (used to place the measurement bands when only the cut-off is given)."""
     m = max(taps - 1, 1)
@@ -178,4 +208,4 @@ def measure(h: np.ndarray, response: str, fs: float, pass_bands: list[tuple[floa
     return out
 
 
-__all__ = ["Plan", "WINDOW_TABLE", "amplitude_response", "design", "estimated_transition_hz", "linear_phase", "measure", "plan_from_spec"]
+__all__ = ["ATTENUATION_MARGIN_DB", "Plan", "WINDOW_TABLE", "refine_kaiser", "amplitude_response", "design", "estimated_transition_hz", "linear_phase", "measure", "plan_from_spec"]

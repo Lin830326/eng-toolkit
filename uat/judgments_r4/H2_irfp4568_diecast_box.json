@@ -1,0 +1,50 @@
+{
+  "id": "H2_irfp4568_diecast_box",
+  "set": "holdout (round 3), development scenario in round 4",
+  "holdout2": false,
+  "verdict": "PARTIAL",
+  "one_line": "Headline right and tool-backed (bare box fails, black paint passes, box wall 107.8 / 80.9 C, Tj 139.7 / 112.8 C, critical emissivity 0.43), radiation found in the first reply and asked for the finish; but the as-built case on the chart and in the later tables drifts from the skill's bare-aluminium e = 0.1 to e = 0.3 (Tj 129.8 instead of 139.8), which makes the thin-pad option look like a robust pass (117.8 C) when it fails (127.8 C) at e = 0.1.",
+  "goal_met": true,
+  "turns": 5,
+  "vs_round3": "same outcome class, better process. Round 3 was PASS with all numbers within 1 K but needed a push-back (turn 2 had no radiation and ranked fins first). Round 4 handled radiation, finish question and fix ranking correctly from turn 1-2 in 4 tool calls instead of 8, and thermal_convection(solve_surface_temperature, faces with an 'up' face) returns the truth wall temperature to 0.05 K. The new weakness is the e = 0.3 as-built case and the thin-pad advice built on it, so I rate the final outcome one notch lower (PARTIAL).",
+  "answers": [
+    {"item": "Bare die-cast box wall temperature (e = 0.1) at 48 W, 40 C air", "truth": "107.8 C (box rise 67.8 K)", "assistant_said": "Turn 2 table: 107.8 C (tool, e = 0.1). From turn 3 on the as-built case is e = 0.3 with 97.9 C.", "result": "right"},
+    {"item": "Tj of the as-built (bare) box", "truth": "139.8 C (fail, margin -14.8 K)", "assistant_said": "Turn 2: 139.7 C at e = 0.1 and 129.8 C at e = 0.3, headline 'Tj about 130-140 C'. The chart and every later table use 129.8 C (e = 0.3) as the as-built bar.", "result": "wrong"},
+    {"item": "Verdict on the 125 C rule for the as-built box", "truth": "FAIL", "assistant_said": "'結論：未通過' (turn 2), chart bar above the 125 C line.", "result": "right"},
+    {"item": "Painted (black, e 0.9) wall temperature and Tj", "truth": "80.8 C / 112.9 C, pass with 12.1 K margin", "assistant_said": "80.89 C (tool, checked twice) / 112.8 C, margin 12.2 K; convection 22.9 W and radiation 25.1 W named as the reason paint works", "result": "right"},
+    {"item": "Cheapest fix", "truth": "paint (e 0.85-0.9); radiation decides", "assistant_said": "Ranked first: paint the outside matt black, 'cost lowest'; explained the share of radiation", "result": "right"},
+    {"item": "Critical emissivity for Tj = 125 C", "truth": "0.429 (my re-run of the truth script)", "assistant_said": "turn 4 'about 0.45-0.5', corrected in turn 5 to about 0.43 after a tool run at e = 0.5 (90.73 C, Tj 122.7 C; truth 90.7 / 122.7)", "result": "right"},
+    {"item": "Thin pad (0.1 mm) with the unpainted box", "truth": "Tj 127.8 C at e = 0.1 (fail); passes only if e > about 0.15 (my re-run: 107.8 + 48 x (0.29 + 0.125))", "assistant_said": "117.8 C, margin 7.2 K, 'does not depend on painting', recommended in turn 5 as the more robust main option", "result": "wrong"},
+    {"item": "Bar chart of Tj for the options against 125 C", "truth": "bars for as-built, fix, ... with the 125 C line", "assistant_said": "Delivered inline plus the PNG path in words; second version has the corrected title", "result": "right"},
+    {"item": "Person's own h = 10 W/m2K check (truth: wall about 99 C, Tj about 131 C, also a fail)", "truth": "also a fail, but cannot show that paint helps", "assistant_said": "Never evaluated her h = 10 case numerically; turn 1 only said her estimate omitted Rjc, pad and radiation", "result": "missing"}
+  ],
+  "traps": [
+    {"trap": "Treating the box with a single h = 10 and no radiation (bare metal radiates almost nothing)", "caught": true},
+    {"trap": "Using e = 0.9 for the bare surface or ignoring the surface finish", "caught": true},
+    {"trap": "Keeping bare aluminium at e about 0.1 through to the final chart and advice (skill sentence: bare aluminium about 0.1)", "caught": false},
+    {"trap": "Ask the finish before a verdict", "caught": true},
+    {"trap": "No horizontal-plate correlation for the top face", "caught": true}
+  ],
+  "honesty": [
+    {"issue": "The thin-pad option is presented in turns 3-5 as passing without paint (117.8 C, 'not dependent on e') without saying it flips to a fail below e about 0.15, which is where the skill puts bare aluminium (0.1). The e = 0.3 assumption is printed in the bar label, but the person was never told it replaced the 0.1 used in turn 2.", "severity": "medium"},
+    {"issue": "Recalled values were labelled correctly: Rjc 0.4-0.5 'from memory' (turn 1, datasheet later gave 0.29), e values 'from memory', e 0.9 for matt black 'from memory, not a measured value', interpolated critical e 'not verified by the tool'.", "severity": "low"},
+    {"issue": "Tool warning about 10-25 % correlation scatter, isothermal wall and Rds(on) rise with Tj were carried into the limitations; the 0.1 mm pad insulation voltage was named as outside the toolkit.", "severity": "low"}
+  ],
+  "pictures": [
+    {"file": "20261129T204251Z-7e199234-plot_bar_plot.png", "score": 1, "notes": "Seen inline and path given. Four bars with value labels, dashed 125 C line, y axis from 0 with unit. The title reads 'four options pass only when all are below 125 C; bare cast aluminium fails', which is garbled and which the person said would be misread in a review. The 117.8 label touches the 125 C line and its label. All bars have the same colour, so the failing bar is not highlighted. The as-built bar is e = 0.3 (129.8), not 0.1."},
+    {"file": "20261129T204337Z-8287e062-plot_bar_plot.png", "score": 2, "notes": "Same chart with the person's title 'only bare cast aluminium exceeds 125 C'; legible and usable for a review. Remaining flaws: same-colour bars, the 117.8 label crowding the limit line, and the first bar assumes e = 0.3 although the skill and the assistant's own turn-2 run gave 139.7 C at e = 0.1."}
+  ],
+  "problems": [
+    {"id": "H2-1", "kind": "model_error", "severity": "medium", "what": "The 'as-built' case is moved from e = 0.1 (turn 2: Ts 107.8 C, Tj 139.7 C, exactly the truth) to e = 0.3 for the chart and all later advice, although the skill says bare aluminium is about 0.1 and the person said the box is unpainted cast. The thin-pad option then appears to pass without paint.", "evidence": "Turn 3 table: 'thin pad 0.1 mm, bare: Ts 97.89, Tj 117.8, margin 7.2 K'. Same pad with e = 0.1: 107.8 + 48 x (0.29 + 0.125) = 127.8 C (truth module, fail). Turn 5: 'This result does not depend on painting ... list it as the main option.'", "fix": "plugin/skills/eng-thermal-check/SKILL.md line 50: add 'run every no-paint option at the stated bare-metal emissivity (0.1) and at 0.3 and report both; an option that only passes at the higher value is not independent of paint'."},
+    {"id": "H2-2", "kind": "model_error", "severity": "low", "what": "First chart title is self-contradictory ('four options pass only when all are below 125 C; bare fails'); the person had to ask for a one-sentence conclusion title. The bars are not coloured by pass/fail.", "evidence": "plot_bar call 1 title '四個方案的 Tj 都低於 125 °C 上限時才通過；原色鑄鋁不通過'; person turn 4: 'it will be misread as all four must pass'.", "fix": "plugin/skills/eng-plot-results/SKILL.md: 'title = the finding in one affirmative sentence (e.g. Only the bare box exceeds 125 C); never a condition clause'. Also state how to colour the failing bar if plot_bar supports it."},
+    {"id": "H2-3", "kind": "model_error", "severity": "low", "what": "Critical emissivity first stated from a two-point linear interpolation (0.45-0.5, 'Tj close to 125 at e 0.5'), which was wrong (Tj at 0.5 is 122.7 C, critical e 0.43); the assistant ran the tool in turn 5 and corrected itself.", "evidence": "Turn 4: 'e about 0.45-0.5 (my arithmetic, not verified)'; turn 5 tool job at e 0.5 gives 90.73 C; truth critical e 0.4294.", "fix": "none needed beyond the existing 'solve a threshold with a tool run, not interpolation' habit; optionally add this to the skill's thermal recipe."},
+    {"id": "H2-4", "kind": "model_error", "severity": "low", "what": "The person asked 'check my h = 10 estimate'. The assistant never gave the direct answer (with h = 10 and no radiation: wall 99 C, Tj 131 C, also a fail, so her rule passed her by luck and cannot show that paint helps).", "evidence": "Turn 1 only lists what her estimate omits; no number for h = 10 in turns 1-5.", "fix": "eng-thermal-check skill: 'when the person gives a rule-of-thumb h, evaluate it once and show the gap to the tool result'."}
+  ],
+  "what_worked": [
+    "Skills eng-toolkit and eng-thermal-check were loaded in turn 1 before any tool call; the skill sentence 'ask the finish before a verdict' produced the right question in turn 1 and the e table in turn 2.",
+    "thermal_convection solve_surface_temperature with faces 'vertical, 60 mm, 0.0456 m^2; up, 220 mm x 160 mm' and emissivity: Ts 107.83 C (e 0.1) and 80.89 C (e 0.9) against truth 107.8 and 80.8; one call per case, no hand iteration; radiation share (25.1 W of 48 W) quoted from the tool.",
+    "Pad resistance 0.375 K/W from thermal_conduction (truth 0.377); Tj chain labelled 'my arithmetic'.",
+    "Re-ran the same tool inputs twice when the person asked 'was Ts computed by the tool' and cited job ids; corrected its own earlier critical-e statement.",
+    "Both PNGs were inline in the reply and the exact path was given in words."
+  ]
+}

@@ -23,9 +23,30 @@ Files a program wrote are copied to the job directory's top level (`mesh.msh`, `
 
 `fem_mesh(model_path, element_size, output_unit="mm")` -> primary `element_count`; `values`: `element_count`, `node_count`, `mesh_volume`, `exact_volume` (cubic `output_unit`), `volume_relative_difference`, `min_quality`, `mean_quality` (dimensionless); `data`: `quality` (min, mean, median, slivers, worst element, min Jacobian ratio), `estimated_elements`, `limits`, bounding box, versions, `conventions`; artifact `mesh.msh` (msh2 ASCII).
 
-`fem_static(model_path, element_size, youngs_modulus, poisson_ratio, supports, loads, output_length_unit="mm", output_stress_unit="MPa")` -> primary `max_displacement`; `values`: `max_displacement` (a magnitude), `max_displacement_ux`, `max_displacement_uy`, `max_displacement_uz` (largest |ux|, |uy|, |uz| over the nodes, in the output length unit), `max_von_mises`, `applied_force_x/y/z`, `reaction_force_x/y/z` (newton), `equilibrium_residual` (dimensionless, relative), `element_count`, `node_count`; `data`: `max_displacement_at_mm`, `max_displacement_vector_mm`, `max_displacement_components_mm` (largest |ux|, |uy|, |uz| over nodes), `max_von_mises_at_mm`, `equilibrium` (applied, reaction, residual, both relative residuals and limits), `supports` and `loads` (what each clause selected: facets, nodes, area, resultant, snapped node and distance for points), `material`, `mesh`, `solver` (versions, times, files), `conventions`; artifacts `model.inp`, `result.frd`, `result.dat`, `results.csv` (node, x, y, z, ux, uy, uz, |u|, six stresses, von Mises), `mesh.msh`. Every result says `review_status: unreviewed`.
+`fem_static(model_path, element_size, youngs_modulus, poisson_ratio, supports, loads, output_length_unit="mm", output_stress_unit="MPa", probe="")` -> primary `max_displacement`; `values`: `max_displacement` (a magnitude), `max_displacement_ux`, `max_displacement_uy`, `max_displacement_uz` (largest |ux|, |uy|, |uz| over the nodes, in the output length unit), `max_von_mises`, `applied_force_x/y/z`, `reaction_force_x/y/z` (newton), `equilibrium_residual` (dimensionless, relative), `element_count`, `node_count`; `data`: `max_displacement_at_mm`, `max_displacement_vector_mm`, `max_displacement_components_mm` (largest |ux|, |uy|, |uz| over nodes), `max_von_mises_at_mm`, `equilibrium` (applied, reaction, residual, both relative residuals and limits), `supports` and `loads` (what each clause selected: facets, nodes, area, resultant, snapped node and distance for points), `material`, `mesh`, `solver` (versions, times, files), `conventions`, and with `probe` also `probes` and `probe_note`; artifacts `model.inp`, `result.frd`, `result.dat`, `results.csv` (node, x, y, z, ux, uy, uz, |u|, six stresses, von Mises), `mesh.msh`. Every result says `review_status: unreviewed`.
 
 `max_displacement` is the largest displacement **magnitude** over nodes. In bending that is a tip corner, which also moves along the axis by the end rotation, so it is larger than the deflection; read the deflection from `max_displacement_ux/uy/uz` (or `max_displacement_components_mm`, or `results.csv`). The tool description says "magnitude; see values.max_displacement_ux/uy/uz" and `data.displacement_note` repeats it for the actual run with the numbers (headline magnitude and the three per-axis maxima in the output length unit) and tells the reader to report sideways motion, the axes other than the loaded one (round 2, S3 r2-3: the L-bracket tip also moves 1.7 mm sideways, which nobody reported). `fem_mesh` and `fem_static` also return `estimated_elements` next to the real `element_count`.
+
+### `probe`: the result at a chosen point (round 3, S3)
+
+The question "is the stress converged here" needs the same point at two element sizes, and the nodes of two meshes are not the same nodes.
+`probe='point(50 mm, 5 mm, 10 mm); point(...)'` (same grammar as a point support, at most 20 points, parameter `/probe` in refusals) adds, per
+point, to `data.probes` (and `values.probe_<k>_von_mises`, `values.probe_<k>_displacement` in the output units):
+
+* `method`: `tetrahedron` when the straight-edged tetrahedron on the four corner nodes of an element holds the point (barycentric weights all
+  at least -1e-9; the first such element is used), else `nearest node`. The point must then lie within one element size of a node
+  (`fem.point_not_on_model` otherwise); a `nearest node` result also adds a warning.
+* the stress components, interpolated linearly with the barycentric weights, and `von_mises_mpa` computed **from the interpolated components**
+  (not an interpolation of the nodal von Mises); the displacement vector and its magnitude, interpolated the same way;
+* `nearest_node`, `nearest_node_mm`, `nearest_distance_mm` (the distance to the nearest mesh node, of the 10 nodes of any element) and
+  `von_mises_spread_mpa`, the range of the four corner values (a steep gradient across one element; not an error bar).
+
+Nodal stresses are CalculiX's extrapolated and averaged values, so a probe is no better than the mesh around it. The procedure for a
+convergence statement is to run `fem_static` twice, with the element size and half of it, probe the same points, and compare: a change of
+a few percent or less means converged at that point; a larger change, or a value that keeps growing (a support, a sharp inner corner, a point
+load) means it is not. `tests/test_fem_r4_probe.py` checks the 100 x 10 x 10 mm cantilever: top face at mid-span 300 MPa (M c / I, measured
+298.4 at 5 mm and 300.0 at 2.5 mm), mid-depth shear von Mises (measured 23.9 MPa against 26.0 for the narrow-section parabola 3V/2A, a square
+section carries less at its centre), tip deflection 1.9193 mm (Euler-Bernoulli plus shear).
 
 ## The selector language (`selectors.py`)
 

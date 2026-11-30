@@ -7,9 +7,9 @@ description: Use FIRST for "tune a PID or PI", velocity or temperature loop, ste
 
 Load `eng-toolkit` too. The six `control_*` tools are **linear, continuous or discrete SISO** transfer-function tools: no saturation, no noise, no sampled-data simulation. Results are unreviewed starting points.
 
-## 1. Pin down the problem (ask if it changes the answer)
+## 1. Ask BEFORE any number (ask-first list)
 
-Plant data (datasheet or step test), what the controller output is (volts, % of drive, amps) and what is fed back (rad/s, rpm, degC), the spec (rise time **10-90 % or 63 %?**, overshoot, settling, bandwidth), **actuator limits** (supply voltage, drive current limit, typical step size), loop rate and computation delay, whether load inertia or friction is included, and any disturbance to reject.
+Give no gains, rise time or verdict until these are known, in one short list: **load inertia** (or plant data), **current limit** and supply voltage, **step size**, **sampling rate and delay**, what the output (volts, % of drive, amps) and the feedback (rad/s, rpm, degC) are, the spec (rise time **10-90 % or 63 %?**, overshoot, settling, bandwidth), friction, any disturbance. Restate what you infer; ask the rest.
 
 ## 2. Choose the tool
 
@@ -27,6 +27,7 @@ Plant data (datasheet or step test), what the controller output is (volts, % of 
 - Polynomials are descending-power lists, e.g. `"[0.045]"` over `"[1.125e-8, 5.4e-5, 2.03e-3]"`. PI/PID controller `C = (Kd s^2 + Kp s + Ki)/s` is numerator `"[Kp, Ki]"` over `"[1, 0]"` (PI). Times carry units (`"1 ms"`), polynomials do not: keep seconds, rad/s, volts.
 - **Unit trap**: a datasheet `x V/krpm` is not `V*s/rad`: `Ke = 60 / (2 pi x 1000) x x = 0.009549 x` (4.71 V/krpm gives 0.0450); a speed constant `n rpm/V` gives `Ke = 60/(2 pi n)` (212 rpm/V gives 0.0450). In SI Ke equals Kt (`45 mN*m/A = 0.045 N*m/A`) within rounding: use that as the check. Feedback in rad/s makes gains V per rad/s; with rpm feedback the gain per rpm is the gain per rad/s times `pi/30`.
 - **DC motor, voltage in, speed out**: `J = J_rotor + J_load` (load reflected to the shaft; omitting it changes gains several-fold), friction `b = Kt I0 / w0` from the no-load current and speed. Plant `w/V = Kt / (L J s^2 + (R J + L b) s + R b + Kt Ke)`. Check with `control_analyze` (DC gain, dominant time constant, electrical pole). Example inputs, not a datasheet: R 1.2 ohm, L 0.25 mH, Kt = Ke 0.045, J 4.5e-5 kg*m^2, I0 80 mA at 5000 rpm gives b 6.88e-6, DC gain 22.13 rad/s per V, dominant time constant 26.3 ms, electrical pole 4762 rad/s.
+- **Never multiply controller, prefilter and plant polynomials by hand**: give the factors as text (`(s+1)(s+2)`) or let `control_feedback` form the closed loop, so the DC gain stays exact. A step that ends off its final value is a bug, not rounding.
 - **From a measured step** (first-order with delay): `K = delta y / delta u`, `T = 1.5 (t63 - t28)`, `L = t63 - T`.
 - `control_pid_tune` needs FOPDT with **delay > 0** and `L/T` in 0.01..100. A second-order plant is approximated: K = DC gain, T = dominant time constant, L = neglected lags plus computation delay (electrical lag 0.21 ms + one 0.5 ms sample = `delay "0.7 ms"`). Closed-loop time constant `lambda_time` = wanted 10-90 % rise / 2.2 (80 ms gives `"36.4 ms"`). Gains come back as `controller_gain` and `integral_gain` (use `form "parallel"`), shown as dimensionless but they are V per rad/s. The rule behind it: `Kp = T / (K (lambda + L))`, `Ki = Kp / T`.
 
@@ -46,4 +47,4 @@ Saturation and anti-windup simulation, sampled-data simulation with delay, noise
 
 ## 6. Report
 
-A step or Bode picture: `plot_xy` / `plot_panels` on `response.csv` / `bode.csv`; the PNG is written by default, give `data.png_path` (skill `eng-plot-results`). As in `eng-toolkit`: gains with units and the form (`C = Kp + Ki/s`), spec versus result (rise 10-90 %, overshoot, phase margin from `control_frequency`, delay margin), the valid step size and current check, the difference equation, assumptions (J, b, Ke source), limits (linear, no saturation, unreviewed).
+A step or Bode picture: `plot_xy` / `plot_panels` on `response.csv` / `bode.csv`; the PNG is written by default, give `data.png_path` (skill `eng-plot-results`). **Axis titles carry the plotted unit**: time in ms: `x_factor=1000` and title `Time (ms)` (else the tool writes `Time (s, ticks in ms)`). For the Bode x range use a decade below the crossover to the Nyquist frequency; quote the current-limited minimum rise next to the chosen one. As in `eng-toolkit`: gains with units and the form (`C = Kp + Ki/s`), spec versus result (rise 10-90 %, overshoot, phase margin from `control_frequency`, delay margin), the valid step size and current check, the difference equation, assumptions (J, b, Ke source), limits (linear, no saturation, unreviewed).

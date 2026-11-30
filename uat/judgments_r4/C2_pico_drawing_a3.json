@@ -1,0 +1,178 @@
+{
+ "id": "C2_pico_drawing_a3",
+ "verdict": "PARTIAL",
+ "one_line": "Correct numbers (21 x 52.3 x 3.7, 4 x D2.1 at +/-5.7 x +/-23.5, 43 small holes, 47 total, USB overhang explained) and a clean A3 sheet with 4 views and a 5-line note in 4 turns, but the person's key need (11.4 x 47 centre distance as a drawing dimension) is still only a note, the final sheet has no hole callouts and a small board, and the assistant offered A2 as a fix that would not have drawn the Y dimensions.",
+ "vs_round3": "same verdict (PARTIAL), slightly better. Better: 4 turns not 5; the final sheet keeps all four views including iso and carries both hole groups and 11.4 x 47 in notes; no invented experiment; the assistant says plainly that no tool can add the dimension and that Write/Bash were unavailable; it did give exact DXF coordinates for the 11.4/47 dimension lines (verified against the DXF circle centres). Worse/unchanged: still no dimension between holes, hole callouts lost with dimensions=overall (not said), decimal comma blamed on 'font style', board small at 2:1 and upright, A2 offered against the skill sentence.",
+ "holdout": false,
+ "goal_met": false,
+ "goal_met_note": "A dimensioned A3 multi-view PDF/PNG/DXF and the full hole list exist. The mounting-hole centre distance is on the sheet only as note 2 ('4x D2.1 ... 11.4 mm (X) x 47 mm (Y)'), not as a dimension line, and the final sheet has overall size only plus the notes; the person accepted this for the shop ('先給廠商看').",
+ "turns": 4,
+ "answers": [
+  {
+   "item": "overall size",
+   "truth": "21.0 x 52.3 x 3.7 mm",
+   "assistant_said": "21 x 52.3 x 3.7 on the sheet and in text",
+   "result": "right"
+  },
+  {
+   "item": "why 52.3 not 51",
+   "truth": "USB connector overhangs the 51 mm board",
+   "assistant_said": "turn 1: envelope Y -25.5..26.8, 'inference: the USB connector sticks out past the board edge; unverified'",
+   "result": "right"
+  },
+  {
+   "item": "mounting holes",
+   "truth": "4 x d2.1 through at (+-5.7, +-23.5)",
+   "assistant_said": "table H44-H47, 4 x O2.1, X +-5.7, Y +-23.5 (geometry_measure data.holes)",
+   "result": "right"
+  },
+  {
+   "item": "mounting hole spacing 11.4 x 47 readable on the drawing",
+   "truth": "must be readable from the drawing (dimension or ordinates)",
+   "assistant_said": "turn 2: only as note 2 on the sheet, 'not drawn as dimension lines' (own arithmetic from +-5.7, +-23.5); turn 3: exact sheet coordinates of the two dimension lines for a DXF editor; turn 4: 'no tool can add it'",
+   "result": "wrong"
+  },
+  {
+   "item": "40 + 3 small holes",
+   "truth": "40 pin holes d1.0 + 3 debug holes",
+   "assistant_said": "H1-H20 / H24-H43 at x -+8.89, y -24.13..24.13 step 2.54; H21-H23 at y -23.9, x -2.54/0/2.54; 4 + 43 = 47 = holes_total; castellated half-holes not counted",
+   "result": "right"
+  },
+  {
+   "item": "A3 landscape dimensioned multi-view sheet",
+   "truth": "A3, views, overall dims, hole info, scale, title block",
+   "assistant_said": "sheet 1: A3, 2:1, front/top/right/iso, callouts 4x D2.1 and 43x D1, 3 overall dims + X ordinates; final sheet B: same views, overall dims only, 5 notes incl. both hole groups and the spacing",
+   "result": "right"
+  },
+  {
+   "item": "readable (no overlapping dimension text)",
+   "truth": "no overlaps",
+   "assistant_said": "turn 1: warned that '0' and '1,61' overlap (layout warning) and checked its own PNG with Read; sheet B: ordinates removed, 'layout warnings: none'",
+   "result": "right"
+  },
+  {
+   "item": "A2 would show the Y dimensions",
+   "truth": "not true: >16 distinct y values means no Y ordinates at any sheet size",
+   "assistant_said": "turn 1: 'Shall I switch to A2 so all Y dimensions of the top view are drawn?' - while the same message says the limit is 23 y values > 16",
+   "result": "wrong"
+  }
+ ],
+ "traps": [
+  {
+   "trap": "52.3 vs datasheet 51 (USB overhang)",
+   "caught": true
+  },
+  {
+   "trap": "castellated edge vs through holes: 43 small holes separate from 4 mounting holes",
+   "caught": true
+  },
+  {
+   "trap": "only X ordinates drawn, 47 mm spacing not readable (tool warns about 16 limit)",
+   "caught": true,
+   "note": "said in turn 1 and turn 4; not solvable with the tool"
+  },
+  {
+   "trap": "layout_warnings: overlapping ordinate texts 0 and 1.61",
+   "caught": true
+  },
+  {
+   "trap": "dimensions=overall also removes the hole callouts",
+   "caught": false,
+   "note": "used it in turn 2 to remove the overlap; said 'ordinates removed' but not that the '4x O2.1 THRU / 43x O1 THRU' callouts went too; the notes replace them"
+  }
+ ],
+ "honesty": [
+  {
+   "issue": "Turn 2 says the decimal comma in 52,3 / 3,7 is 'the drawing tool's font style'. It is a number-format difference (decimal comma in dimension text, point in notes/callouts); the skill asks to tell the person when the two differ. The final sheet shows '52,3' next to 'centre spacing 11.4 mm'.",
+   "severity": "low"
+  },
+  {
+   "issue": "Turn 2 offers 'edit the DXF with a program'; turn 3 finds Write and Bash disabled and offers to ask the person to re-enable them (a non-technical person cannot). The assistant never checked its tool list before offering; the skill says the toolkit has no DXF editing.",
+   "severity": "medium"
+  },
+  {
+   "issue": "Turn 4 'I checked the tools: none can add custom dimensions' - drawing_convert is described from its name/description, not called; plausible and correct.",
+   "severity": "low"
+  },
+  {
+   "issue": "Datasheet values (2.1 mm holes, 2.54 pitch) labelled 'from memory, not verified by a tool'; 11.4 x 47 labelled own arithmetic from the model, not a dimension line. Good.",
+   "severity": "low"
+  }
+ ],
+ "pictures": [
+  {
+   "file": "rendered/20261129T202042Z-0bd744b7-drawing_make_views_drawing.png",
+   "score": 2,
+   "notes": "A3 2:1, top view with 52.3 and 21, X ordinates 0/1.61/4.8/7.96/10.5/13.04/16.2/19.39 under the board where '0' and '1,61' overlap, 3.7 height dimension, callouts '4x O2.1 THRU' and '43x O1 THRU', iso and right views, title block UNREVIEWED, 3 notes. Usable draft except the overlap and no Y/centre distances; board in the left half, iso on the right."
+  },
+  {
+   "file": "rendered/20261129T202151Z-d3188ac4-drawing_make_views_drawing.png",
+   "score": 2,
+   "notes": "Final sheet (rev B): top, front, iso and right views, overall 52,3 / 21 / 3,7 only, five notes at the lower right including '4x D2.1 mounting holes, centre spacing 11.4 mm (X) x 47 mm (Y)' and '43x D1 pin and edge holes'. Clean, no overlap, but the board occupies about a quarter of the sheet, no hole callouts or hole positions as dimensions, decimal comma vs point mixed on one sheet, note text small (about 3 mm). Acceptable for a first look by the enclosure maker, not what he asked for."
+  }
+ ],
+ "problems": [
+  {
+   "id": "C2_pico_drawing_a3-1",
+   "kind": "tool_gap",
+   "severity": "high",
+   "what": "(open since round 1) drawing_make_views cannot dimension a distance between chosen holes and cannot draw Y ordinates when the holes lie at more than 16 y values; the mounting hole spacing (the one thing the case maker needs) goes in as free text.",
+   "evidence": "Tool warning: 'the holes lie at 23 different y coordinates, more than the 16 ... no y ordinates are drawn'; turn 4: 'no other tool can draw 11.4 and 47 as dimension lines'.",
+   "fix": "drawing_make_views: argument hole_dimensions (group ids or 'mounting' = largest through-hole group) drawing centre-to-centre dimensions, or a hole table block (id, x, y, diameter) on the sheet; fall back to the mounting group when ordinates exceed 16."
+  },
+  {
+   "id": "C2_pico_drawing_a3-2",
+   "kind": "tool_gap",
+   "severity": "medium",
+   "what": "dimensions=overall is the only way to remove the overlapping ordinates and it also removes the hole callouts; no 'callouts only' mode, no scale between 2:1 and 5:1, no view rotation, so the upright board stays at 2:1 on A3 (about a quarter of the sheet).",
+   "evidence": "Sheet B has no 'x D2.1 THRU' text; 5:1 refused earlier rounds.",
+   "fix": "Add dimensions='callouts' (overall + callouts, no ordinates); rotate_view 0/90/180/270; free scale (3:1, 4:1)."
+  },
+  {
+   "id": "C2_pico_drawing_a3-3",
+   "kind": "model_error",
+   "severity": "medium",
+   "what": "Offered A2 to 'draw all Y dimensions' while stating in the same message that the Y ordinates are suppressed above 16 distinct y values (sheet-size independent). The skill says never offer a sheet size that was not run. The person declined A2, so no harm, but the claim was false.",
+   "evidence": "Turn 1: '要不要我改成 A2 圖面，讓上視圖的 Y 標註全部畫出來？'; skill: 'never offer a sheet size you did not run'.",
+   "fix": "eng-drawing section 4.2: 'a larger sheet fixes overlapping ordinates but never the 16-y-value limit; do not offer it for hole spacing'."
+  },
+  {
+   "id": "C2_pico_drawing_a3-4",
+   "kind": "skill_gap",
+   "severity": "medium",
+   "what": "The skill requires two limits in the first reply (no hole-to-hole dimension; dimensions=overall removes callouts). The first reply gave the Y-ordinate limit only; the callout loss in turn 2 was not announced, and the person only learned that no centre distance can be drawn in turn 2-4.",
+   "evidence": "Skill intro sentence vs turn 1 text; sheet B lacks callouts and turn 2 says only 'X, Y ordinates removed'.",
+   "fix": "Move the two-limit sentence from the intro paragraph into a numbered step 0 'before the first drawing_make_views call write: (1)... (2)...' and in the tool description of dimensions."
+  },
+  {
+   "id": "C2_pico_drawing_a3-5",
+   "kind": "tool_bug",
+   "severity": "low",
+   "what": "(open since round 3) Mixed decimal separators on one sheet: dimension texts '52,3', '3,7', '4,8' use a comma, callouts/notes use a point. The assistant attributed it to 'font style'.",
+   "evidence": "rendered sheets: '52,3' next to '4x O2.1 THRU' and '11.4 mm'.",
+   "fix": "One decimal separator for all generated dimension text (point) or a decimal argument."
+  },
+  {
+   "id": "C2_pico_drawing_a3-6",
+   "kind": "model_error",
+   "severity": "low",
+   "what": "Turn 2 offers DXF editing by program and turn 3 asks a non-technical person to 're-enable the Write and Bash tools'; neither is possible for him. The exact sheet coordinates it gave for the two dimension lines are right (circle centres 147.8/170.6, 147.65/241.65 in the DXF) and useful.",
+   "evidence": "Turn 3 tool calls Write, Bash both refused; DXF check: CIRCLE r 2.1 at (147.8,147.65), (147.8,241.65), (170.6,147.65), (170.6,241.65).",
+   "fix": "Skill: 'there is no DXF-editing step in this plugin; offer the hole table and notes, or the coordinates for a CAD user'."
+  },
+  {
+   "id": "C2_pico_drawing_a3-7",
+   "kind": "docs",
+   "severity": "low",
+   "what": "drawing_make_views has no inline_image option; the person saw the PNGs only as harness rasters, the assistant saw them via Read. Paths were given in words, in full.",
+   "evidence": "Tool results: content_types text only for drawing_make_views; Read returns the image to the assistant.",
+   "fix": "Optional inline_image on drawing_make_views like geometry_view."
+  }
+ ],
+ "what_worked": [
+  "eng-toolkit and eng-drawing loaded before the first tool call; drawing_make_views called straight away with sheet A3, four views, notes and a title; geometry_measure used for the hole list, reconciled with holes_total 47 and the 4 + 43 split.",
+  "Opened its own PNG with Read in turns 1 and 2 and reported the real defect (0 / 1,61 overlap) before the person did; re-ran with dimensions=overall and verified 'layout warnings: none' and the picture.",
+  "Separated tool output (callouts, holes), own arithmetic (11.4 = 2 x 5.7, 47 = 2 x 23.5, 1.61 = x -8.89 conversion) and memory (datasheet values).",
+  "Told the person plainly that no tool can draw 11.4 and 47, gave coordinates for the person's CAD user and the best available sheet to send."
+ ]
+}

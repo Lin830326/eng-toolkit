@@ -47,6 +47,7 @@ class Axis:
     p1: float = 1.0
     shown: list[bool] = field(default_factory=list)
     si: dict | None = None  # set by ``seconds_axis``: the common SI prefix of the tick labels of a seconds axis
+    title: str | None = None  # set by ``seconds_axis``: the axis title rewritten so that it names the unit of the tick labels
 
     def tv(self, v: float) -> float:
         return math.log10(v) if self.scale == "log" else v
@@ -87,6 +88,7 @@ class Axis:
             "scale": self.scale, "min": self.lo, "max": self.hi, "automatic": self.auto, "ticks": self.ticks, "tick_labels": self.labels,
             "labelled": [lab for lab, s in zip(self.labels, self.shown or [True] * len(self.labels)) if s], "minor_ticks": self.minor, "notes": self.notes,
             **({"si_prefix": self.si} if self.si else {}),
+            **({"title_shown": self.title} if self.title else {}),
         }
 
 
@@ -331,9 +333,19 @@ _SECONDS_LABEL = re.compile(r"[(\[]\s*s\s*[)\]]\s*$|[,/]\s*s\s*$|^\s*s\s*$")
 _SI_SECONDS = ((1e-3, "m"), (1e-6, "u"), (1e-9, "n"), (1e-12, "p"))
 
 
+def _title_with_prefix(label: str, prefix: str) -> str:
+    """The axis title 'Time (s)' as 'Time (s, ticks in ms)'; 'Time, s' as 'Time, s (ticks in ms)'; 's' as 's (ticks in ms)'."""
+    note = f"ticks in {prefix}s"
+    m = re.search(r"([(\[])\s*s\s*([)\]])\s*$", label)
+    if m:
+        return f"{label[:m.start()]}{m.group(1)}s, {note}{m.group(2)}"
+    return f"{label.rstrip()} ({note})"
+
+
 def seconds_axis(ax: Axis, label: str, what: str) -> None:
     """A linear axis whose title gives seconds ('Time (s)', 'Time [s]', 'Time, s') and whose range is below 1 s: tick labels carry one SI
-    prefix (``2.102 ms``, ``40 us``) instead of ``2.102e-3``.  The data, the range and the mapping stay in seconds; ``describe`` says so."""
+    prefix (``2.102 ms``, ``40 us``) instead of ``2.102e-3``, and the drawn title says so ('Time (s, ticks in ms)'), so the title never
+    names seconds over ticks in ms.  The data, the range and the mapping stay in seconds; ``describe`` says so."""
     big = max(abs(ax.lo), abs(ax.hi))
     if ax.scale != "linear" or not 0 < big < 1 or not _SECONDS_LABEL.search(label):
         return
@@ -341,11 +353,12 @@ def seconds_axis(ax: Axis, label: str, what: str) -> None:
     scaled = [float(f"{t / factor:.12g}") for t in ax.ticks]
     labels = verified_labels(scaled, [format_value(v, 6) for v in scaled])
     ax.labels = [f"{lab} {prefix}s" for lab in labels]
+    ax.title = _title_with_prefix(label, prefix)
     ax.si = {
         "prefix": prefix, "factor_s": factor, "unit": f"{prefix}s",
         "tick_labels": f"the tick value divided by {factor:g} followed by '{prefix}s'; min, max, ticks and the mapping stay in seconds",
     }
-    ax.notes.append(f"{what}: the range is below 1 s, so its tick labels are in {prefix}s (tick value / {factor:g}); the axis title is yours, and ticks, min and max in data.axes stay in s")
+    ax.notes.append(f"{what}: the range is below 1 s, so its tick labels are in {prefix}s (tick value / {factor:g}); the drawn axis title was changed to {ax.title!r} so that it names the tick unit (ticks, min and max in data.axes stay in s)")
 
 
 def make_axis(scale: str, lo: float, hi: float, target: int, fixed: tuple[float, float] | None, *, param: str, what: str, margin: float = 0.0) -> Axis:

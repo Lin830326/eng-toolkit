@@ -595,10 +595,10 @@ def render_xy(chart: Chart) -> Rendered:
         mid = (ptop + pbot) / 2
         if p.y_label:
             lx = left - TICK_LEN - TICK_GAP - math.ceil(max_w) - 6
-            cv.text(lx, mid, texts.fit(p.y_label, pbot - ptop, LABEL_SIZE, f"panel {pi + 1} y label" if n > 1 else "y label"), size=LABEL_SIZE, anchor="middle", rotate=-90)
+            cv.text(lx, mid, texts.fit(yaxes[pi].title or p.y_label, pbot - ptop, LABEL_SIZE, f"panel {pi + 1} y label" if n > 1 else "y label"), size=LABEL_SIZE, anchor="middle", rotate=-90)
         if y2a is not None and p.y2_label:
             rx = plot_right + TICK_LEN + TICK_GAP + math.ceil(max_w2) + 6
-            cv.text(rx, mid, texts.fit(p.y2_label, pbot - ptop, LABEL_SIZE, "y2 label"), size=LABEL_SIZE, anchor="middle", rotate=90)
+            cv.text(rx, mid, texts.fit(y2a.title or p.y2_label, pbot - ptop, LABEL_SIZE, "y2 label"), size=LABEL_SIZE, anchor="middle", rotate=90)
         lg = legends[pi]
         if lg is not None:
             entries, names, lw, lh = lg
@@ -612,7 +612,7 @@ def render_xy(chart: Chart) -> Rendered:
             legends[pi] = (entries, names, lw, lh, spot)
         cv.end("g")
     if chart.x_label:
-        cv.text(left + pw / 2, H - PAD - 2, texts.fit(chart.x_label, pw, LABEL_SIZE, "x label"), size=LABEL_SIZE, anchor="middle")
+        cv.text(left + pw / 2, H - PAD - 2, texts.fit(x_axis.title or chart.x_label, pw, LABEL_SIZE, "x label"), size=LABEL_SIZE, anchor="middle")
 
     # ---------------------------------------------------------------- disclosure and summaries
     if texts.truncated:

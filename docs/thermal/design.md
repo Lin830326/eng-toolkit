@@ -163,6 +163,35 @@ isolated plate `0.59 Ra*^(1/4)` still hold) instead of refusing, because the com
 (turbulent), `fin_height` smaller than the gap (not a channel), a gap below half or above twice the optimum. Test check: for the 100 mm / 5.25 mm
 air case h = 3.23 W/m2/K against 5.79 for the isolated plate (1.8 times higher). `natural_vertical_plate` / `_laminar` with a `fin_gap` or
 `fin_height` still return the plate value but add a warning that the problem looks like a finned array, with the channel h for the same gap.
+`natural_horizontal_plate` (round-4 addition, McAdams): `length` x `plate_width` is the rectangle, the characteristic length is `L = A/P`
+(area over perimeter), `Ra` and `h = Nu k/L` use it; `facing` (`up` / `down`) is the way the **hot** side faces. Hot side up:
+`Nu = 0.54 Ra^(1/4)` for `1e4 < Ra <= 1e7`, `Nu = 0.15 Ra^(1/3)` for `1e7 < Ra < 1e11`; hot side down `Nu = 0.27 Ra^(1/4)` for `1e5 < Ra < 1e10`. A surface
+colder than the air flips the facing (a cooled face looking up behaves like a hot face looking down); `data.facing_used` says which law ran.
+Outside a branch's Ra range the tool warns (extrapolation) and still answers. Returns `characteristic_length`, `data.regime`, `data.plate_area_m2`.
+Test check (150 mm x 100 mm, 20 K over a 20 degC ambient, air at 30 degC): `L` = 30 mm, `Ra` = 4.92e4, `Nu` = 8.04, `h` = 6.94 W/m2/K facing up and 3.47 facing down.
+
+**Convection only, said so.** Every natural-convection result (any `natural_*` correlation) carries the warning `convection only: radiation not
+included: add thermal_radiation (emissivity of the surface)` unless `emissivity` is given. With `emissivity` (0 = not given) `h` is still the
+convection coefficient and `data.radiation_estimate` adds `h_radiation = e sigma (Ts^2 + Ta^2)(Ts + Ta)` for a surface seeing surroundings at the ambient
+temperature, with a note that a fin facing its neighbours radiates mostly to them. Forced convection ignores `emissivity` (with a warning).
+
+**`solve_surface_temperature=true`** (round-4 addition; lives here and not in `thermal_radiation` because it needs the fluid properties and the
+natural-convection correlations): the wall temperature of a body that must lose `power` through faces to air and surroundings at `ambient_temperature`.
+`faces` is `'vertical, <height>, <area>; up, <length> x <width>; down, ...'` (`up` / `down` = the hot side faces up / down; a face that is not listed, for
+example the one on a bench, exchanges no heat). Each face uses its own correlation (vertical: Churchill-Chu, all Ra; horizontal: McAdams above) and the
+same linearised radiation coefficient with `emissivity` (required: ask the finish; bare metal about 0.1, painted or anodised about 0.9, from memory). The
+balance `power = sum_i A_i (h_conv,i(Ts) + h_rad(Ts)) (Ts - Ta)` rises with `Ts`; the tool brackets the root (`Ta + 1e-6 K` upwards, the upper end doubles
+until the balance is positive, refused above 3000 K as `input.out_of_range` on `power`) and bisects to 1e-9 K, then **checks the residual** (`power_residual`,
+relative tolerance 1e-6; otherwise `numerical.no_convergence`). The beta of an ideal gas is `1/T_film` at each trial temperature unless
+`expansion_coefficient` is given. Fluid properties stay inputs (no tables): the film temperature comes back (`film_temperature`) and
+`property_temperature` (optional) is compared with it; more than 10 K apart is a warning to call again with properties at the film temperature.
+Returned: `surface_temperature` (primary), `temperature_rise`, `heat_convection`, `heat_radiation`, `convection_share`, `h_convection` (area-weighted
+mean), `h_radiation`, `h_total`, `film_temperature`, `total_area`, `power_residual`; `data.faces` has Ra, Nu, h, regime and the heat of each face and
+`data.solver` the bracket, the iteration count and the residual. Not modelled (listed in `data.assumptions`): heat spreading in the wall (isothermal
+wall; a few K at a thin wall's heat source), nearby walls or objects, mixed convection, air inside an enclosure. Test check: a 220 x 160 x 60 mm box
+(sides `vertical, 60 mm, 0.0456 m^2`, lid `up, 220 mm x 160 mm`, bottom on a bench), 48 W, 40 degC air: wall 108.3 degC bare (e = 0.1, air properties at 70 degC)
+and 80.9 degC painted (e = 0.9, properties at 60 degC), agreeing to 1e-4 K with a fixed-point hand iteration and within about 1 % (the test allows 5 %) of an independent script that
+uses temperature-dependent air properties and scipy's `brentq` (the test skips when scipy or the script is absent).
 Prandtl is given directly or as `cp mu/k` (the latter wins if both differ by more than 5 %, with a warning). Warnings: Dittus-Boelter Re < 1e4, Pr outside
 0.6..160, L/D < 10 (if `pipe_length` is given); Gnielinski Re outside 3000..5e6 or Pr outside 0.5..2000; laminar constants for Re > 2300 or
 inside the thermal entry length; flat-plate Re/Pr ranges; Churchill-Bernstein Re Pr <= 0.2; Whitaker Re 3.5..7.6e4, Pr 0.71..380, mu/mu_s 1..3.2;
@@ -187,7 +216,7 @@ route at the arrangement's limit, see above).
 * No property database (water, air, steel, ...), no property variation with temperature, no film-temperature iteration.
 * No two-phase flow: no boiling, condensation, evaporator/condenser sizing (a condenser is only reachable as a very large capacity rate, `Cr -> 0`).
 * No heat pipes, thermosyphons, thermoelectrics, heat sinks beyond the uniform fin and a simple array; no tapered/annular fins; no base spreading resistance.
-* No view-factor integration (only the listed enclosure configurations), no wavelength-dependent or directional emissivity, no gas radiation.
+* No view-factor integration (only the listed enclosure configurations; `solve_surface_temperature` assumes view factor 1 to the ambient, nothing nearby), no wavelength-dependent or directional emissivity, no gas radiation.
 * No multi-dimensional transient conduction, no finite differences or finite elements, no internal heat generation, no shape factors for 2-D steady conduction.
 * No mixed (forced + natural) convection, tube banks, rough pipes, non-Newtonian flow, liquid metals, entry-length developing correlations beyond the warning.
 * No pressure drop or fouling in the exchanger tool; no multi-shell-pass F; no overall coefficient calculation (U is an input).

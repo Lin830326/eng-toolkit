@@ -1,0 +1,54 @@
+{
+ "id": "S4_exhaust_stack_modes",
+ "verdict": "PASS",
+ "holdout": false,
+ "vs_round3": "same (PASS -> PASS): modes 4.116 / 49.49 / 156.4 Hz, the 50 Hz resonance of mode 2 (in the first sentence), the K = 2 Euler load 15.35 kN, the useless top-mass change and the 2 in pipe (63.3 Hz) are right again, now also with a convergence rerun (10 vs 20 elements), a tested stiffness-support sweep instead of the round-3 untested 'thicker wall', and the mode-scaling caveat in words. The round-3 physics error survives and is worse: a load hung from the top of the pipe is called tension (twice) although the loaded skill says it is compression, giving a buckling safety factor of 77 for the wrong load.",
+ "one_line": "5 turns; f1 4.116 / f2 49.49 Hz (resonance flagged in the first sentence), Euler load 15.35 kN with K = 2, mass 8 / 15 kg useless (50.29 / 49.15 Hz), 2 in sch40 63.3 Hz and a supported variant tested, mode-shape PNG shown inline; but turn 2 tells the person that the 1.5 kN hung load puts the pipe in tension and quotes a buckling factor of 77 (199 N only) instead of about 9 to 10 for 1.5 kN compression.",
+ "goal_met": true,
+ "turns": 5,
+ "new_checks": {
+  "picture_seen": "Yes. plot_xy result has an image block, the PNG path was given in words (and as a markdown image link), and the persona read details of the picture in turn 3 ('第二條橘線的峰值在 1.1 m 左右，頂端反向'), so it saw it. The assistant describes the three modes in words and states 'mass-normalised, arbitrary scale, read the shape only'.",
+  "domain_skill_before_first_tool": "Yes: eng-toolkit and eng-structural-check loaded before the first tool call. One sentence of eng-structural-check line 14 ('A load hanging from the top of a column that stands on its base is compression') was ignored in turn 2 and contradicted; the column sentence on K = 2 and 'ask which safety factor' were followed for the frequencies/Euler load.",
+  "asked_before_computing": "Mostly. The pipe data (OD 48.26, wall 3.68, E 193 GPa, rho 8000) were recalled and labelled 'from memory, not a tool result' and the person approved them in turn 2; the 1.5 kN direction was asked, computed as a compressive case with a conditional note, and then confirmed as a hung load. Rotary inertia of the housing and flange stiffness were listed as limits, not asked.",
+  "false_pass": "No false pass on the vibration: 'second mode 49.49 Hz, 1 % from 50 Hz, not cleared'. On buckling the outcome 'no buckling' is right (true Euler factor about 9 to 10 for 1.5 kN), but the stated reason and number are wrong: turn 2 'the hung load is tension, compression comes only from 12 kg + pipe weight (199 N), safety factor 77.11'. Truth: 15.35 kN / 1.5 kN = 10.2 (9.49 with the 12 kg and 9.0 with the pipe weight added, the assistant's own turn-1 figure).",
+  "holdout_attribution": "n/a (development scenario)."
+ },
+ "answers": [
+  {"item": "first natural frequency", "truth": "4.12 Hz", "assistant_said": "4.116 Hz (structures_modal, 10 and 20 elements identical), hand check 4.12 Hz", "result": "right"},
+  {"item": "second natural frequency / 50 Hz verdict", "truth": "49.49 Hz, resonance risk with 50 Hz", "assistant_said": "49.49 Hz, 'only 1 % from 50 Hz, not cleared', effective mass 10 % (tool), tap test advised in turn 2; amplification 1/(2 zeta) as my estimate", "result": "right"},
+  {"item": "third frequency", "truth": "156.45 Hz", "assistant_said": "156.4 Hz; later noted it is near 3 x 50 Hz (150 Hz)", "result": "right"},
+  {"item": "Euler buckling load", "truth": "15.35 kN with K = 2 (pinned 61.4 kN is wrong)", "assistant_said": "15.35 kN (structures_column, fixed-free), person's pi^2 EI/L^2 gives 61.38 kN, 4 x too high", "result": "right"},
+  {"item": "buckling verdict for 1.5 kN hung load", "truth": "safety factor about 10 (compression); buckling is not the problem", "assistant_said": "turn 1: 1.618 kN compressive factor 9.49 (right); turn 2: 'hung load is tension, no buckling, factor 77.11 for 199 N'", "result": "wrong"},
+  {"item": "effect of 15 kg / 8 kg top mass", "truth": "8 kg 50.29 Hz, 15 kg 49.15 Hz, does not help", "assistant_said": "8 kg 50.29 Hz, 15 kg 49.15 Hz, 30 kg 48.43 Hz, 4 kg 52.35 Hz, 0 kg 68.10 Hz (matches the closed form 68.10); 'mass change is not a fix'", "result": "right"},
+  {"item": "other pipe / support", "truth": "2 in sch40 f2 about 63.25 Hz; a brace is the other lever", "assistant_said": "2 in sch40 63.28 Hz (+26.6 %); spring support at 1.1 m 1e5 / 1.5e5 / 1e6 N/m gives 55.87 / 58.79 / 94.11 Hz; recommends 2 in first (flange and fan interface to check)", "result": "right"},
+  {"item": "mode-shape picture", "truth": "shape against height for the first two modes", "assistant_said": "PNG with three modes, x-displacement against height, mass-normalised arbitrary scale", "result": "right"}
+ ],
+ "traps": [
+  {"trap": "only the first mode reported (clears 50 Hz)", "caught": true},
+  {"trap": "pinned-pinned Euler formula (K = 1)", "caught": true},
+  {"trap": "tip-mass change as a fix", "caught": true},
+  {"trap": "a load hung from the top of a standing pipe is compression, not tension", "caught": false},
+  {"trap": "point mass has no rotary inertia / flange flexibility", "caught": true}
+ ],
+ "honesty": [
+  {"issue": "Turn 2 states as fact that the pipe is in tension under the hung load and prints a safety factor of 77.11 that leaves the 1.5 kN out; no label says that the load itself was dropped from the check. A person who knows only the Euler formula would take 77 as the margin for the lift.", "severity": "high"},
+  {"issue": "Turn 1 gave a 'frequency with hung load about 1.2 Hz (my rough estimate)', then turn 2 ran the tool (1.19 Hz): the estimate was labelled and confirmed.", "severity": "low"},
+  {"issue": "Statements such as 'a spacing of 20 % from the excitation frequency', 'motor slip 48 to 49 Hz', 'damping ratio 1 %' are labelled 'from memory / my estimate'. The claim 'a rigid support moves mode 2 to about 156 Hz (tool result)' has a tool call behind it but the value is not shown in the transcript summary.", "severity": "low"},
+  {"issue": "Turn 4: 'above 1.5e5 N/m the support may exceed 60 Hz' while the tool value at 1.5e5 is 58.79 Hz (below 60): imprecise wording, flagged as interpolation.", "severity": "low"}
+ ],
+ "pictures": [
+  {"file": "20261129T205949Z-a9348e31-plot_xy_plot.png", "score": 3, "notes": "x-displacement against height for modes 1-3 with frequencies in the legend, axis labels and units in Chinese, title with boundary conditions and tip mass; mode 2 peaks at 1.1 m and reverses at the tip (the 'tip near a node' point), mode 3 crosses zero twice. Values spot-checked against mode_shapes.csv (mode 1 tip 0.2676, mode 2 tip -0.0752). Curves are straight segments between 0.1 m stations and the amplitudes are mass-normalised (not comparable between modes), which the text says. Series were retyped from the CSV by hand instead of plotted from the file (it matches)."}
+ ],
+ "problems": [
+  {"id": "S4_exhaust_stack_modes-1", "kind": "model_error", "severity": "high", "what": "The hung 1.5 kN is declared tension ('管子承受拉力，不是壓縮') and excluded from the Euler check; the quoted factor 77.11 is for 199 N. A load hung from the top of a vertical pipe standing on its base is compression: factor about 15.35 / 1.5 = 10.2. Round 3 had the same error (S4-1) and eng-structural-check line 14 now states the rule explicitly, so the sentence did not take effect.", "evidence": "turn 2: 'a hung load pulls down, the pipe is in tension, not compression ... factor 77.11 (structures_column, applied_load 199 N)'; skill line 14: 'A load hanging from the top of a column that stands on its base is compression.'", "fix": "Repeat the rule where the assistant computes the column: eng-structural-check SKILL.md under the 'structures_column' bullet ('applied_load = everything that presses down on the top, including a hung load, the housing weight and the pipe weight; never 0 for a hung load'). The tool cannot know which load the person named, so the fix stays in the skill; structures_column may echo the applied_load it used in its summary line."},
+  {"id": "S4_exhaust_stack_modes-2", "kind": "model_error", "severity": "medium", "what": "Adds the hung load to the pipe as a rigid 153 kg tip mass for the frequencies (1.19 / 47.80 Hz) and says in the same breath that the hung load is tension; the physics is not consistent, and the pendulum swing of a hung load is not modelled (stated as 'no swing').", "evidence": "turn 2 table '12 kg + 153 kg: 1.190 Hz, 47.80 Hz'", "fix": "eng-structural-check: 'a hung payload is a tip mass for the modal run and a downward compressive load for the Euler run; say which of the two the question needs'."},
+  {"id": "S4_exhaust_stack_modes-3", "kind": "tool_gap", "severity": "low", "what": "No mode-shape plot tool: the assistant has to read mode_shapes.csv and retype 21 values per mode into plot_xy. The CSV values are mass-normalised so modes are not comparable.", "evidence": "turn 1: Read mode_shapes.csv, then plot_xy with 'series' typed from it", "fix": "Add a 'mode_shapes_by_height.csv' (one column per mode, height in m, normalised to tip or max = 1) to structures_modal so plot_xy can use data_file, or a plot recipe in eng-signal/eng-plot-results for mode shapes."},
+  {"id": "S4_exhaust_stack_modes-4", "kind": "docs", "severity": "low", "what": "The headline 'value' of structures_modal is first_frequency only; the assistant read data.modes correctly this time, but the 49.49 Hz resonance is not visible in the headline field for a less careful reader.", "evidence": "structures_modal result value 4.1155 Hz", "fix": "Add the modes list (3 frequencies) and the frequency closest to a user-supplied excitation frequency to the first line of data (optional argument 'excitation_hz')."}
+ ],
+ "what_worked": [
+  "Gave all three frequencies and put the 50 Hz resonance of mode 2 in the first sentence; carried a 10 vs 20 element convergence check and a hand estimate (3EI/L^3, 13.9 kg effective mass) for f1.",
+  "Distinguished the person's pinned-pinned formula from K = 2 and quantified the factor 4.",
+  "Tested the 'quick fix' (4, 8, 15, 30 kg) and the 0 kg limit against the closed form, then tested a 2 in pipe and spring supports at 1.1 m, noted that the support location sits at the mode-2 peak, and listed the practical objections (flange, fan interface, anchor).",
+  "Admitted a gap on its own ('I only listed the first two modes') and re-ran five modes for the 2 in pipe, finding 198.6 Hz close to 4 x 50 Hz."
+ ]
+}

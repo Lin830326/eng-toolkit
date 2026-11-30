@@ -354,7 +354,7 @@ def test_the_step_name_is_the_part_name(ocp):
 def test_stl_glb_and_brep_are_written_when_asked(ocp):
     r = run(spec([box(("100 mm", "50 mm", "20 mm"))]), formats="step, glb ,stl,brep,step")
     assert r.ok, r.error
-    assert [Path(a.path).suffix for a in r.artifacts if Path(a.path).stem == "part"] == [".step", ".glb", ".stl", ".brep"]
+    assert [Path(a.path).suffix for a in r.artifacts if Path(a.path).stem == "part"] == [".step", ".glb", ".stl", ".brep", ".png"]  # .png: the picture of round 4
     stl = artifact(r, "part.stl").read_bytes()
     assert len(stl) == 84 + 12 * 50
     assert struct.unpack_from("<I", stl, 80)[0] == 12
@@ -366,7 +366,7 @@ def test_stl_glb_and_brep_are_written_when_asked(ocp):
     assert position["count"] == 8
     assert max(position["max"]) == pytest.approx(0.1, abs=1e-7)
     assert position["max"][1] == pytest.approx(0.02, abs=1e-7)
-    assert {a.format for a in r.artifacts if Path(a.path).stem == "part"} == {"step", "glb", "stl", "brep"}
+    assert {a.format for a in r.artifacts if Path(a.path).stem == "part"} == {"step", "glb", "stl", "brep", "png"}
 
 
 def test_step_is_written_even_when_not_listed(ocp):
@@ -536,8 +536,8 @@ async def test_the_gateway_lists_the_tool_with_the_generated_description():
     assert tool.description == MAKE_PART_DESCRIPTION
     schema = tool.input_schema if hasattr(tool, "input_schema") else tool.inputSchema
     assert schema["required"] == ["spec"]
-    assert set(schema["properties"]) == {"spec", "name", "formats", "mesh_deflection", "density", "output_unit"}
-    assert all(p["type"] == "string" and p["description"] for p in schema["properties"].values())
+    assert set(schema["properties"]) == {"spec", "name", "formats", "mesh_deflection", "density", "output_unit", "preview", "inline_image"}  # preview, inline_image: round 4
+    assert all(p["type"] == ("boolean" if n == "inline_image" else "string") and p["description"] for n, p in schema["properties"].items())
     assert len(json.dumps(schema)) < 2000
 
 

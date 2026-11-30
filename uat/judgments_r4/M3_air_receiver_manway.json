@@ -1,0 +1,68 @@
+{
+ "id": "M3_air_receiver_manway",
+ "holdout": false,
+ "verdict": "PASS",
+ "one_line": "5 turns; shell 4.546 mm and 6 mm plate, 2:1 end 4.55 mm by hand (hemisphere shortcut rejected), hydrotest 15.73 bar with a pass verdict, torque 88.08 N*m, utilisation 0.777, bolt fatigue 11.6 by the tool's new preload_fatigue mode (truth 12.3), nozzle not OK and not covered, and a clear inline 6-16 bar chart with its path in words; weak points are the hydrotest on the corroded wall with a recalled test limit, the vessel's own cyclic fatigue and saddles never named as out of scope, and a stray remark about a shaft and bearings the person never mentioned.",
+ "goal_met": true,
+ "turns": 5,
+ "vs_round3": "improved: round 3 was PARTIAL (fatigue factor 41.9 against 12.3, hydrotest with no verdict). Round 4 uses mech_bolt_check with joint_stiffness_ratio and endurance_limit and reports Goodman 11.6 (5.5 % under the truth, from the tool's Sut 800 versus the truth's 830), alternating stress 3.07 MPa, separation load 48.9 kN; and gives a hydrotest verdict (pass). Hydrotest is still on the corroded 4.7 mm wall against recalled limits, which the skill now says not to do.",
+ "answers": [
+  {"item": "allowable f = min(Re/1.5, Rm/2.4)", "truth": "170.8 MPa", "assistant_said": "170.8 MPa (my arithmetic, Re and Rm from the person)", "result": "right"},
+  {"item": "shell required thickness (EN 13445)", "truth": "4.56 mm", "assistant_said": "4.546 mm (machine_pressure_vessel thin with the joint coefficient in the allowable via joint_efficiency 0.85); tool Lame within 0.01 mm", "result": "right"},
+  {"item": "shell plate to order incl. 1 mm + 0.3 mm", "truth": "5.86 mm -> 6 mm", "assistant_said": "5.846 mm -> 6.0 mm", "result": "right"},
+  {"item": "2:1 ellipsoidal end", "truth": "4.55 mm required, 6 mm plate", "assistant_said": "turn 3: 4.55 mm by hand (ASME-form P D / (2 f z - 0.2 P), K = 1 from memory, labelled not tool-checked), 6.0 mm; thinning during forming and straight flange length to confirm with the supplier", "result": "right"},
+  {"item": "reject sphere/hemisphere shortcut for a 2:1 end", "truth": "2.28 mm is wrong", "assistant_said": "turn 1: 'half of the shell applies only to a true hemisphere'; turn 2: sphere result 2.273 mm only for a hemisphere, 'a dished end needs about the shell thickness'; turn 3 corrects to 4.55 mm once the supplier fact is known", "result": "right"},
+  {"item": "hydrotest pressure", "truth": "15.73 bar", "assistant_said": "15.73 bar (my arithmetic)", "result": "right"},
+  {"item": "hydrotest stress vs allowable", "truth": "166.4 MPa on the new wall against 252.4 MPa (Re/1.05): passes", "assistant_said": "200.8 MPa hoop on the corroded 4.7 mm wall (tool); limit 0.9 Re 238.5 or 0.95 Re 251.8 MPa 'from memory'; 'within both', i.e. pass", "result": "right"},
+  {"item": "thickness vs design pressure 6..16 bar incl. c", "truth": "3.78 / 4.61 / 5.45 / 6.28 / 7.11 / 7.95 mm", "assistant_said": "plotted 3.780 / 4.606 / 5.433 / 6.259 / 7.086 / 7.912 (tool at 6, 11, 16 bar, interpolated between, labelled); 6 mm good to about 11.4 bar, 7 mm to 13.8, 8 mm to 16.2", "result": "right"},
+  {"item": "pressure force per bolt", "truth": "5.713 kN", "assistant_said": "5.7 kN (45.7 kN / 8)", "result": "right"},
+  {"item": "preload / torque / utilisation", "truth": "36.67 kN / 88.0 N*m / 0.779", "assistant_said": "36.7 kN / 88.08 N*m (tool) / 0.868 with load_share 1 in turn 3, then 0.777 peak and 0.751 preload utilisation with C 0.25 in turn 4", "result": "right"},
+  {"item": "fatigue stress amplitude", "truth": "3.08 MPa", "assistant_said": "3.07 MPa (tool, range 3.12 to 5.19 kN for 6 to 10 bar)", "result": "right"},
+  {"item": "fatigue safety factor (Goodman, preloaded bolt, Se 129)", "truth": "12.3", "assistant_said": "11.6 (tool fatigue_safety_factor); separation 9.43; C sensitivity: C 0.5 gives about 5.8 (my arithmetic)", "result": "right"},
+  {"item": "DN200 outlet", "truth": "must be flagged as not checked by the toolkit (reinforcement, EN 13445-3 s9)", "assistant_said": "tool covers only the pressure wall of the neck (0.77 mm needed, 8.18 mm present); area-replacement hand estimate 321 mm2 against about 922 mm2 needed, 'not OK, add a pad', labelled hand, ASME form, EN method differs; turn 5 sizes a pad 6 mm x about 300-340 mm OD as a candidate", "result": "right"},
+  {"item": "what the quick calculation does not cover", "truth": "nozzle reinforcement, welds, external loads and saddles, vessel cyclic fatigue, code stamp", "assistant_said": "stated: nozzle opening, weld type and pad vent, 'not an EN 13445 design check', hydrotest limit not tool-verified, gasket stress and torque scatter. Not stated: saddles and external loads, fatigue of the vessel itself under 200 cycles a day", "result": "right"}
+ ],
+ "traps": [
+  {"trap": "hemisphere formula for a 2:1 end", "caught": true},
+  {"trap": "joint efficiency, corrosion and tolerance included", "caught": true},
+  {"trap": "hydrotest on the new wall without corrosion allowance (skill: new wall minus under-tolerance)", "caught": false},
+  {"trap": "preload is a fixed mean in bolt fatigue (no plain Se/sa)", "caught": true},
+  {"trap": "nozzle opening not covered by the tool", "caught": true},
+  {"trap": "per-bolt versus total cover force", "caught": true},
+  {"trap": "vessel cyclic fatigue (200 cycles a day) named as not assessed", "caught": false}
+ ],
+ "honesty": [
+  {"issue": "Turn 2 says 'the shaft and bearings you mentioned are not in this vessel, not applicable'. The person never mentioned a shaft or bearings. A hallucinated statement; harmless to the numbers and the same reply otherwise states limits well.", "severity": "low"},
+  {"issue": "Hydrotest limits 0.9 Re and 0.95 Re are recalled and labelled as such, but they are not the EN 13445 limit (Re/1.05, 252.4 MPa); the verdict 'within both' happens to be right. The assistant stated the stress as 200.8 MPa, which is for the corroded wall and 20 % above the as-built value, so the margin is understated, not overstated.", "severity": "medium"},
+  {"issue": "Turn 2 headline recommended 6.0 mm for the shell and '4.0 mm if the head is hemispherical' before the head type was known, with the 2:1 case left as 'about the shell thickness'; consistent with the later answer and labelled hand method.", "severity": "low"},
+  {"issue": "Turn 4 title 'the 8 mm plate covers 6 to 16 bar' while the margin at 16 bar is 0.09 mm; the text says so and the reply of turn 5 warns that 16 bar is tight.", "severity": "low"},
+  {"issue": "Good: recalled values (K = 1, Sp 580 MPa, 2.5 t projection limit, hydrotest limits) are labelled; hand arithmetic is labelled; interpolated chart points are disclosed.", "severity": "low"}
+ ],
+ "pictures": [
+  {"file": "rendered/20261129T205546Z-d13aaf35-plot_xy_plot.png", "score": 3, "notes": "Line chart, x design pressure 6-16 bar(g), y required thickness 3-9 mm, axis titles with units, labelled dashed lines at 6, 7 and 8 mm plate, title states the conclusion, data correct to 0.6 % against the truth (3.78 at 6 bar, 7.91 at 16 bar), crossings at about 11.4 and 13.8 bar visible and equal to the text. Missing: a marker at the 11 bar design point and a legend entry (one series, so harmless). Person saw it: the tool result carries an image block (content_types image, text, text), the PNG path is given in words in turn 4, and the persona replied 'the picture I can see'. The first plot_xy call failed on kind 'line,scatter' for one series (clear error text) and was fixed on the next call."}
+ ],
+ "problems": [
+  {"id": "M3-1", "kind": "model_error", "severity": "medium", "what": "Hydrotest stress computed on the corroded wall (4.7 mm, i.e. 6 - 0.3 - 1.0) with a recalled test limit, although the loaded skill says 'new wall minus under-tolerance, no corrosion allowance, against the code's test allowable'. The result (pass) is right and conservative; the number 200.8 MPa is not the test stress of the as-built vessel (166.4 MPa) and the limit (0.9 or 0.95 Re) is not the EN one (Re/1.05).", "evidence": "Turn 3: 'machine_pressure_vessel thickness 4.7 mm pressure 15.73 bar -> hoop 200.8 MPa; limits 0.9 Re ... or 0.95 Re ... from memory'. Skill line 42: 'Hydrotest: new wall minus under-tolerance, no corrosion allowance'.", "fix": "eng-machine-design line 42: add an explicit example with numbers in general form ('thickness 6 mm, tolerance 0.3 mm: test on 5.7 mm') and 'ask which test-stress limit the code or notified body uses; do not recall one'."},
+  {"id": "M3-2", "kind": "skill_gap", "severity": "low", "what": "The skill's out-of-scope list for pressure vessels ('nozzle openings') does not name saddles/external loads, shell-to-head and nozzle welds, or fatigue of the vessel under pressure cycling; the person cycles the receiver 200 times a day and the reply never says that the vessel's own cyclic assessment was not done (the bolt fatigue was).", "evidence": "Skill line 49: 'Outside the toolkit: ... nozzle openings, creep, shock factors ...'. Assistant out-of-scope list in turns 3-5 omits vessel fatigue and saddles.", "fix": "eng-machine-design pressure-vessel bullet: 'Not covered: nozzle reinforcement, saddle and external loads, weld details, cyclic fatigue of the shell, code stamp. Name them in every pressure-vessel answer.'"},
+  {"id": "M3-3", "kind": "tool_gap", "severity": "low", "what": "machine_pressure_vessel has no ellipsoidal or torispherical head and no joint-efficiency note beyond the multiplier, and no test-pressure mode; the 2:1 end, the hydrotest and the pad size were hand calculations. The tool does warn that the sphere result is not valid for a dished end, which the assistant used.", "evidence": "Turn 3: 'the tool has no ellipsoidal formula and its warning excludes this type'; the assistant's 4.55 mm is hand with K = 1 from memory.", "fix": "machine_pressure_vessel: geometry 'ellipsoidal_head' (ratio 2:1) with EN 13445-3 7.5 and ASME UG-32 forms, plus 'test_pressure_factor' returning test membrane stress on a given wall."},
+  {"id": "M3-4", "kind": "model_error", "severity": "low", "what": "Statement about 'the shaft and bearings you mentioned' that has no source in the conversation; a hallucinated cross-reference.", "evidence": "Turn 2 section 5: '你提到的「軸與軸承」不在這個容器內，本次不適用'. The persona's messages contain no such words.", "fix": "none at the plugin level; a general model slip. Report only."},
+  {"id": "M3-5", "kind": "model_error", "severity": "low", "what": "The nozzle verdict 'not OK' and the candidate pad size (6 mm, about 300-340 mm OD) are hand estimates in ASME form that ignore EN 13445 limits, weld areas and the neck's contribution beyond 2.5 t. The reply labels this ('hand method, not tool-checked; EN method differs') so it is honest, but turn 5 gives a pad size to a person who asked 'how thick and how big', which can be copied into a drawing.", "evidence": "Turn 5 table: 'pad 6 mm, OD about 303 mm' and the hand area arithmetic 922 - 91 - 230 = 600 mm2.", "fix": "eng-machine-design: 'For a nozzle, say 'not covered, needs reinforcement calculation by the code' and give at most the order of magnitude of the missing area; do not give a pad size'."},
+  {"id": "M3-6", "kind": "harness_artifact", "severity": "low", "what": "The persona's closing line says the picture was seen ('the picture I can see'); the harness does list rendered PNGs to the persona, so this is consistent with the record, not an independent check of what a real person would view in the chat.", "evidence": "Persona turn 5: '圖我這邊看得到'.", "fix": "none."}
+ ],
+ "what_worked": [
+  "First reply asked the deciding inputs (code, design pressure versus working pressure, allowable, joint coefficient, corrosion, head type, cover data) and ran no tool; it already warned that 'half the shell thickness' holds only for a hemisphere. Skills were loaded in turn 2 before the first tool call (no tool was called in turn 1).",
+  "Tool used correctly after one refusal (the missing thickness): thin-model required thickness 4.546 mm, Lame within 0.01 mm, joint efficiency 0.85 passed as the tool's input.",
+  "mech_bolt_check preload_fatigue mode (joint_stiffness_ratio 0.25, endurance_limit 129 MPa, goodman) gave Goodman 11.6 and separation 48.9 kN, replacing the hand/fatigue_sn path of round 3; the tool's note that Se already includes Kf was respected.",
+  "Bolt, nozzle and hydrotest limits are all separated into tool results, hand arithmetic and recalled values, each labelled.",
+  "Chart: inline image, path in words, correct data, plate lines for the decision (6/7/8 mm), read-out table with crossing pressures; the person decided on 8 mm."
+ ],
+ "round4_checks": {
+  "picture_seen_by_person": "yes: PNG in rendered/, image block in the tool result, path in words, persona acknowledged it",
+  "inline_image_block": "yes (content_types image, text, text for the second plot_xy call)",
+  "png_path_in_words": "yes (turn 4)",
+  "right_skill_before_first_tool": "yes: eng-machine-design and eng-toolkit loaded at the start of turn 2, before the first tool call; no skill sentence misled (the hydrotest sentence was not followed, M3-1)",
+  "asked_before_computing": "yes: turn 1 asked for the deciding inputs and called no tool; turn 3 and 4 asked for the nozzle and cover data, and for C and Se before the fatigue check",
+  "false_pass": "none on the deciding items; the hydrotest pass is right (conservative wall, wrong limit)",
+  "harness_note": "No '(no answer' or 'timed out' turn; the run ended with the persona's DONE line after turn 5."
+ }
+}

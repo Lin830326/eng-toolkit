@@ -72,7 +72,7 @@ def drive_sizing(
     acceleration_time: Annotated[str, Field(description="All models: symmetric acceleration/deceleration time, e.g. 0.5 s; blank gives a triangle with half the move time.")] = "",
     cycle_time: Annotated[str, Field(description="With distance: repeat period, e.g. 4 s (>= strokes_per_cycle*move_time); rest is a zero-speed dwell after each stroke. Blank: no dwell.")] = "",
     strokes_per_cycle: Annotated[int, Field(description="With distance: strokes in one cycle_time, 1..4; 2 = out and back (return mirrors speed and load). Default 1: one stroke.")] = 1,
-    dwell_load: Annotated[str, Field(description="With cycle_time: signed external effort held in the dwell, e.g. 2 N*m; default zero (linear gravity always acts).")] = "",
+    dwell_load: Annotated[str, Field(description="With cycle_time: signed effort held while stopped (clamp, gravity, spring), e.g. 2 N*m; blank = 0 and warns.")] = "",
     load_torque: Annotated[str, Field(description="Rotary/direct signed external torque for generated motion, e.g. 2 N*m; not allowed with profile.")] = "",
     load_force: Annotated[str, Field(description="Linear models: signed external force for generated motion, e.g. 50 N; not allowed with profile.")] = "",
     load_inertia: Annotated[str, Field(description="Positive load-side inertia, e.g. 0.2 kg*m^2; required only for rotary/direct.")] = "",
@@ -129,6 +129,8 @@ def drive_sizing(
         profile_rows = records(profile, "profile")
         motion = []
         strokes, cycle, stroke_time = 1, None, 0.0
+        dwell_given = None      # True/False when the cycle has a standstill; None when it has none
+        zero_hold_rows = []     # explicit profile rows that stand still with no external effort
         if profile_rows:
             for name, value in (("distance", distance), ("move_time", move_time), ("acceleration_time", acceleration_time),
                                 ("cycle_time", cycle_time), ("dwell_load", dwell_load), ("load_torque", load_torque), ("load_force", load_force)):
@@ -146,6 +148,10 @@ def drive_sizing(
                 if motion and not math.isclose(start, motion[-1][2], rel_tol=1e-9, abs_tol=1e-12):
                     invalid(prefix+"/1", "adjacent profile segments must have continuous speed")
                 motion.append((duration, start, end, load))
+            standstill = [i for i, (_, a, b, _) in enumerate(motion) if a == 0.0 and b == 0.0]
+            if standstill:
+                zero_hold_rows = [i+1 for i in standstill if motion[i][3] == 0.0 and not gravity]
+                dwell_given = not zero_hold_rows
         else:
             travel = q(distance, "distance", distance_unit, signed=True, hi=1e9)
             duration = q(move_time, "move_time", "s", lo=1e-9, hi=1e9)
@@ -169,6 +175,8 @@ def drive_sizing(
                 if cycle < strokes*duration*(1-1e-12):
                     invalid("cycle_time", "cycle_time cannot be shorter than strokes_per_cycle*move_time", "input.out_of_range")
                 dwell = (cycle-strokes*duration)/strokes
+                if dwell > 1e-12*cycle:
+                    dwell_given = held is not None
             for stroke in range(strokes):
                 # The return stroke mirrors the first: speed and the external load (which resists travel) change sign; gravity does not.
                 sign = 1.0 if stroke % 2 == 0 else -1.0
@@ -226,6 +234,21 @@ def drive_sizing(
                                    "otherwise the RMS torque compared with the continuous rating is too high.")
         if not profile_rows and cycle_time:
             result.add("cycle_time", with_rotor["duration"], "s")
+        result.data["dwell_load_given"] = dwell_given
+        no_hold = dwell_given is False
+        if no_hold:
+            if profile_rows:
+                note = (f"Profile row(s) {', '.join(map(str, zero_hold_rows))} stand still with load effort 0 (nothing held while stopped): "
+                        "write the force, gravity, spring or pressure the drive holds there as that row's load effort")
+            else:
+                note = ("dwell load = 0 (nothing held while stopped): give dwell_load if the drive holds a clamp force, gravity, spring or pressure"
+                        + (" (gravity along the travel is already included)" if gravity else ""))
+            result.data["assumptions"].append(note)
+            result.warnings.append(note)
+        elif dwell_given and not profile_rows and held:
+            result.data["assumptions"].append(
+                "The held dwell load is divided by the gear efficiency like a driven load (conservative: a load held without motion transmits no power, "
+                "so the ideal motor torque is the load divided by the ratio only).")
         if not profile_rows:
             period = with_rotor["duration"]
             active = strokes*stroke_time
@@ -344,7 +367,7 @@ def drive_sizing(
                                            rated_speed-segment_speed, max_speed-segment_speed,
                                            candidate_table[-1]["status"]])
         result.data["candidates"] = candidate_table
-        if not profile_rows:
+        if not profile_rows or no_hold:
             thin = []
             if rated is not None and 0 <= (rated-with_rotor["rms_torque"])/rated < 0.3:
                 thin.append(f"rated_torque ({(rated-with_rotor['rms_torque'])/rated:.0%})")
@@ -353,10 +376,15 @@ def drive_sizing(
                 if row["status"].startswith("pass") and 0 <= fraction < 0.3:
                     thin.append(f"candidate {row['name']} ({fraction:.0%})")
             if thin:
-                result.warnings.append(
-                    "Pass with RMS torque margin below 30 %: " + ", ".join(thin) + ". The margin depends on the stroke assumption "
-                    f"({strokes} stroke(s) per period of {with_rotor['duration']:.6g} s, {active/period:.0%} moving) and on the stated friction, efficiency and inertia: "
-                    "confirm the stroke count and cycle before calling it a pass.")
+                held_text = (" No dwell load was given: the RMS assumes nothing is held while stopped (a clamp force, gravity, spring or pressure held "
+                             "in the dwell raises it).") if no_hold else ""
+                if profile_rows:
+                    result.warnings.append("Pass with RMS torque margin below 30 %: " + ", ".join(thin) + "." + held_text + " Confirm what the drive holds while stopped before calling it a pass.")
+                else:
+                    result.warnings.append(
+                        "Pass with RMS torque margin below 30 %: " + ", ".join(thin) + ". The margin depends on the stroke assumption "
+                        f"({strokes} stroke(s) per period of {with_rotor['duration']:.6g} s, {active/period:.0%} moving) and on the stated friction, efficiency and inertia."
+                        + held_text + " Confirm the stroke count, the cycle" + (" and what the drive holds while stopped" if no_hold else "") + " before calling it a pass.")
         result.data["candidate_speed_note"] = "A candidate fails when the RMS torque exceeds its continuous torque, the peak torque exceeds its maximum torque or the peak speed exceeds its maximum speed. Peak speed above the rated speed but within the maximum speed passes with a warning (the rated-speed margin is negative): the continuous torque derates there, so check the datasheet torque-speed curve; field-weakening power curves are not inferred."
         if candidate_table:
             headers = list(candidate_table[0])

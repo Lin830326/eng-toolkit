@@ -26,6 +26,7 @@ All with `source=<text of modules>`:
 
 - `digital_check` of the module set below: 0 errors, 0 warnings.
 - `digital_synthesize top="wrap6" target="structural"` gives 29 cells, unit-gate area 58, 6 levels (follows the source exactly); `target="optimized"` gives 18 cells, area 47, 6 levels (ABC: depends on the Yosys version). Other targets: `abc_simple`, `abc_gates`, `abc_aig`, `abc_cmos2`, `abc_nand`. **Always say target and metric** ("unit-gate, no liberty file"). The area model is NOT/AND/OR/NAND/NOR 1, XOR/XNOR 2, MUX 3, flip-flop 5.
+- Several modules: give cells, unit-gate area and levels for every module in one table, same target for all.
 - Adders (12 bit): `sum12_beh` (`a + b + cin`) 81 cells, area 105 structural and 64 cells, area 84 optimised; the hand-written ripple adder 60 cells, area 84 either way: after optimisation the ripple version is not smaller in area. Prove equal first: `digital_equivalent top_a="sum12_beh" top_b="sum12_rca" cycles=0` gives `equivalent`, proof complete.
 - Two tops in one text: `source_a=<all modules> top_a="wrap6" top_b="wrap6_lean"` (leave `source_b` empty).
 

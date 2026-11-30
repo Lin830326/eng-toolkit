@@ -155,7 +155,7 @@ def test_exactly_the_picture_tools_declare_the_parameter():
 
     tools = asyncio.run(read())
     declared = {name for name, t in tools.items() if "inline_image" in t.input_schema["properties"]}
-    assert declared == {"plot_xy", "plot_panels", "plot_bar", "geometry_view", "fem_view"}
+    assert declared == {"plot_xy", "plot_panels", "plot_bar", "geometry_view", "geometry_make_part", "fem_view", "pcb_export"}  # round 4: pcb_export (export="png"), geometry_make_part (preview)
     for name in declared:
         prop = tools[name].input_schema["properties"]["inline_image"]
         assert prop["type"] == "boolean" and prop["default"] is True and len(prop["description"]) < 140

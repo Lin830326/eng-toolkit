@@ -90,6 +90,31 @@ def unwrap_phase(series: list[Series], notes: list[str]) -> None:
     )
 
 
+def apply_factors(series: list[Series], x_factor: float, y_factor: float, y2_factor: float, notes: list[str], *, x_param: str = "x_factor") -> dict | None:
+    """Style multipliers: every x becomes ``x_factor * x``, every left-axis y ``y_factor * y`` and every right-axis y ``y2_factor * y`` (error bars
+    by the magnitude of the factor).  The data file is never changed; the axis titles stay the caller's.  Returns what was applied (None when
+    all factors are 1) for ``data.scaling``."""
+    if x_factor == 1.0 and y_factor == 1.0 and y2_factor == 1.0:
+        return None
+    for s in series:
+        f = y2_factor if s.axis == "y2" else y_factor
+        if x_factor != 1.0:
+            s.x = s.x * x_factor
+        if f != 1.0:
+            s.y = s.y * f
+            if s.err is not None:
+                s.err = s.err * abs(f)
+        for arr, where, name in ((s.x, s.x_param, x_param), (s.y, s.y_param, "y_factor")):
+            if arr.size and not float(np.max(np.abs(arr))) <= VALUE_ABS_MAX:
+                fail(where, f"the values times {name} exceed the supported magnitude {VALUE_ABS_MAX:g}; use a smaller factor", "input.out_of_range", limit=VALUE_ABS_MAX)
+    applied = {"x_factor": x_factor, "y_factor": y_factor, "y2_factor": y2_factor, "rule": "plotted value = factor x value in the data; x_range, y_range, hlines, vlines, band and marker are in plotted units; the data file is unchanged"}
+    notes.append(
+        f"style factors applied (plotted = factor x data): x {x_factor:g}, y {y_factor:g}" + (f", right axis {y2_factor:g}" if y2_factor != 1.0 else "")
+        + "; data.series and data.axes are in plotted units; the axis titles are yours and must name the plotted unit"
+    )
+    return applied
+
+
 def is_blank(raw: Any) -> bool:
     return raw is None or (isinstance(raw, str) and not raw.strip())
 
@@ -432,6 +457,6 @@ def check_one_source(data_file: Any, series: Any) -> str:
 
 
 __all__ = [
-    "CsvTable", "Series", "cell_pointer", "check_one_source", "csv_series", "display", "inline_series", "is_blank", "is_text_column", "number_list",
+    "CsvTable", "Series", "apply_factors", "cell_pointer", "check_one_source", "csv_series", "display", "inline_series", "is_blank", "is_text_column", "number_list",
     "numeric_cells", "unwrap_phase",
 ]

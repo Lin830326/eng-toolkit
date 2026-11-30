@@ -5,7 +5,7 @@ description: Use FIRST for "drawing of a STEP part", dimensioned views on an A4 
 
 # Engineering drawing workflow (eng-toolkit)
 
-Load `eng-toolkit` too for unit rules and the report format. For a drawing of a STEP part use `drawing_make_views` before any other drawing skill or a script: it runs in the toolkit, hidden lines are removed exactly, and no `uvx` or shell is needed. The sheet is **not a complete manufacturing drawing**: no tolerances, centre lines, counterbores or countersinks, title block says UNREVIEWED.
+Load `eng-toolkit` too for unit rules and the report format. For a drawing of a STEP part use `drawing_make_views` before any other drawing skill or a script: it runs in the toolkit, hidden lines are removed exactly, and no `uvx` or shell is needed. The sheet is **not a complete manufacturing drawing**: no tolerances, centre lines, counterbores or countersinks, title block says UNREVIEWED. **Say two limits in the first reply, before drawing**: the tool cannot dimension the distance between two holes, and `dimensions=overall` also removes the hole callouts (`4× Ø...`). Offer `notes` (hole sizes, spacing) and a hole table instead. Never say you tried a workaround (a mirror, a rotation, an edit) unless a tool call in this conversation shows it.
 
 ## 1. Pin down the problem (one short list)
 
@@ -30,7 +30,7 @@ A 90 x 60 x 6 mm mounting plate (built with `geometry_make_part`: four holes of 
 
 gives scale 1:1, 4 views, 11 dimensions (90 x 60 x 6), callouts `4× Ø5.5 THRU` and `Ø12 THRU` with their centres in `data.callouts[].entry_points_mm`. Output files `drawing.dxf`, `drawing.pdf`, `drawing.png` are in the job folder (`artifacts`). The same plate on A4 comes out at 1:2.
 
-- `sheet` auto or A4..A0 (landscape); `scale` auto or an ISO scale from 1:100 to 10:1; `dimensions` auto, overall or none; `notes` up to 6 separated by `;`.
+- `sheet` auto or A4..A0 (landscape); `scale` auto or an ISO scale from 1:100 to 10:1; `dimensions` auto, overall (no hole callouts) or none; `notes` up to 6 separated by `;`.
 - `features_path` makes a callout such as `2x D10 H7 THRU`; it only applies when it belongs to this exact STEP file (hash), else a warning and no fit text.
 - Formats: DXF is always written and holds the text. PDF, SVG and PNG draw text as outlines (no text layer), so `drawing_read` of a PDF returns vectors only: read the DXF instead. PNG needs the `png` extra (otherwise say so).
 

@@ -107,6 +107,9 @@ def link_flow(edge, dh, model, rho, mu):
     return math.copysign(flow, dh), 1/slope
 
 
+CURVE_COLUMNS = ["flow_m3_s", "flow_m3_h", "flow_l_min", "system_head_m", "pump_head_m", "is_operating_point"]  # the flow in three units: charts are read in m^3/h or L/min
+
+
 def add_system_curve(handle, r, links, demands, fixed, solve, ids, rows_wanted):
     """system_curve.csv for a network with exactly one pump: the head the rest of the network needs at each flow, next to the pump curve.
 
@@ -151,15 +154,15 @@ def add_system_curve(handle, r, links, demands, fixed, solve, ids, rows_wanted):
         except (UnitsError, ArithmeticError, ValueError) as exc:
             r.warnings.append(f"curve_points: the table stops at {flow:.6g} m^3/s, where the network cannot be solved ({getattr(exc, 'message', str(exc))})")
             break
-        rows.append([flow, system, pump_head(flow), 1 if abs(flow-flow_op) <= 1e-12*flow_end else 0])
+        rows.append([flow, flow*3600, flow*60000, system, pump_head(flow), 1 if abs(flow-flow_op) <= 1e-12*flow_end else 0])
     if not rows:
         return
-    r.artifacts.append(handle.write_text("system_curve.csv", csv_text(["flow_m3_s", "system_head_m", "pump_head_m", "is_operating_point"], rows), fmt="csv"))
+    r.artifacts.append(handle.write_text("system_curve.csv", csv_text(CURVE_COLUMNS, rows), fmt="csv"))
     r.data["operating_point"] = {"flow_m3_s": flow_op, "head_m": head_op, "system_head_m": system_head(flow_op) if flow_op <= flow_end else None, "pump_head_m": pump_head(flow_op) if flow_op <= flow_end else None}
     r.data["curve_table"] = {"artifact": "system_curve.csv", "rows": len(rows), "flow_max_m3_s": flow_end, "pump": pump.name,
-                             "columns": ["flow_m3_s", "system_head_m", "pump_head_m", "is_operating_point"],
+                             "columns": CURVE_COLUMNS,
                              "note": "system head = head difference the rest of the network needs between the pump's two nodes at that flow (pump removed, its flow prescribed); "
-                                     "pump head = the pump curve; they cross at the operating point; no efficiency column: pipe_network has no efficiency data (use pump_system)"}
+                                     "flow_m3_h and flow_l_min are the same flow in other units (x 3600, x 60000); pump head = the pump curve; they cross at the operating point; no efficiency column: pipe_network has no efficiency data (use pump_system)"}
 
 
 @server.tool(description="Steady incompressible looped pipe network by damped node-head Newton, Colebrook-White Darcy or Hazen-Williams. Fixed heads, demands, pumps/check valves and pipe valves. Smooth Re 2000..4000 blend. <=200 nodes, 400 pipes, 40 pumps, 100 iterations; convergence requires mass residual and head change. curve_points (one pump): system_curve.csv, system head vs pump head over flow.")

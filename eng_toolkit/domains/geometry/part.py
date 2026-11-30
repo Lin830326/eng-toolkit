@@ -14,13 +14,14 @@ import hashlib
 import json
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable, Literal, Mapping, Sequence
 
 import numpy as np
 
 from eng_toolkit import brep
+from eng_toolkit.brep import radius_arc_via
 from eng_toolkit.errors import ToolFailure
 from eng_toolkit.units import parse_quantity
 
@@ -41,6 +42,8 @@ NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 PARAM_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 REFERENCE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 TWO_PI = 2.0 * math.pi
+SNAP_CENTRE_MM = 0.05  # arcs of one outline whose centres are closer than this were meant to be concentric
+SNAP_EXACT_MM = 1e-9  # centres closer than this are one
 AXIS_VECTORS: dict[str, tuple[float, float, float]] = {
     "+x": (1.0, 0.0, 0.0),
     "-x": (-1.0, 0.0, 0.0),
@@ -996,6 +999,82 @@ def _volume(solid: brep.Solid) -> float:
     return 0.0 if volume is None else volume
 
 
+def _circle3(a: Sequence[float], v: Sequence[float], b: Sequence[float]) -> tuple[tuple[float, float], float] | None:
+    """Centre and radius of the circle through three points of a sketch plane; None when they are (nearly) collinear."""
+    ax, ay, bx, by, cx, cy = a[0], a[1], v[0], v[1], b[0], b[1]
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    scale = max(abs(ax - bx), abs(ay - by), abs(bx - cx), abs(by - cy), 1e-300)
+    if abs(d) <= 1e-9 * scale * scale:
+        return None
+    ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d
+    uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d
+    return (ux, uy), math.hypot(ax - ux, ay - uy)
+
+
+def snap_concentric_arcs(path: brep.Path2) -> tuple[brep.Path2, list[str]]:
+    """Make the arcs of one outline that were meant to share a centre share it, and say what was moved.
+
+    An arc through a ``via`` point is the exact circle through its three points, but a via written to 3 or 4 decimals is not on
+    the circle the designer meant: the inner and outer arcs of a bend then have centres a few micrometres apart (3e-3 mm for a
+    3 mm sheet), the bend is not a constant-thickness wall, and ``geometry_check_dfm`` can only recognise it with a relaxed
+    tolerance.  Arcs whose centres are less than :data:`SNAP_CENTRE_MM` apart (at least one given by ``via``) are moved to one
+    centre: that of an arc given by ``radius`` or, else, of the larger arc (a rounded via moves a large circle least).  A via arc keeps its end points, so its new centre must lie on the bisector of its chord;
+    where it does not (the arcs are not concentric by design), nothing is moved and the warning says so.  Returns the path and one
+    warning per moved or refused arc."""
+    arcs: list[tuple[int, tuple[float, float], tuple[float, float], tuple[float, float], tuple[float, float], float, bool]] = []
+    here = path.start
+    for index, seg in enumerate(path.segments):
+        via = seg.via
+        exact = False
+        if via is None and seg.radius is not None:
+            via = radius_arc_via(here, seg.to, seg.radius, seg.turn)
+            exact = True
+        circle = None if via is None else _circle3(here, via, seg.to)
+        if circle is not None:
+            arcs.append((index, here, via, seg.to, circle[0], circle[1], exact))  # type: ignore[arg-type]
+        here = seg.to
+    segments = list(path.segments)
+    notes: list[str] = []
+    done: set[int] = set()
+    for ref in sorted(arcs, key=lambda a: (not a[6], -a[5], a[0])):  # radius arcs first, then the larger arcs
+        if ref[0] in done:
+            continue
+        group = [a for a in arcs if a[0] != ref[0] and a[0] not in done and not a[6] and math.dist(a[4], ref[4]) < SNAP_CENTRE_MM]
+        if not group:
+            continue
+        done.add(ref[0])
+        for index, start, via, end, centre, radius, _ in group:
+            moved = math.dist(centre, ref[4])
+            if moved <= SNAP_EXACT_MM:
+                done.add(index)
+                continue
+            mid = ((start[0] + end[0]) / 2.0, (start[1] + end[1]) / 2.0)
+            chord = math.dist(start, end)
+            normal = (-(end[1] - start[1]) / chord, (end[0] - start[0]) / chord)
+            along = (ref[4][0] - mid[0]) * normal[0] + (ref[4][1] - mid[1]) * normal[1]
+            new_centre = (mid[0] + along * normal[0], mid[1] + along * normal[1])
+            where = f"segments {ref[0]} and {index}"
+            if math.dist(new_centre, ref[4]) > SNAP_EXACT_MM:
+                notes.append(
+                    f"arcs {where} of the outline have centres {moved:.3g} mm apart and cannot be made concentric without moving an end point: "
+                    "they are built as given; use radius + turn for a bend"
+                )
+                continue
+            new_radius = math.dist(start, ref[4])
+            toward = (via[0] - ref[4][0], via[1] - ref[4][1])
+            length = math.hypot(*toward)
+            if length <= 0.0 or abs(new_radius - math.dist(end, ref[4])) > SNAP_EXACT_MM:
+                continue
+            new_via = (ref[4][0] + new_radius * toward[0] / length, ref[4][1] + new_radius * toward[1] / length)
+            segments[index] = replace(segments[index], via=new_via)
+            done.add(index)
+            notes.append(
+                f"arc centres snapped by {moved:.3g} mm (outline {where}, radius {radius:.6g} to {new_radius:.6g} mm): arcs through via "
+                "points of rounded coordinates are not concentric; prefer radius + turn for bends"
+            )
+    return replace(path, segments=tuple(segments)), notes
+
+
 def _snap(values: Sequence[float], digits: int) -> tuple[float, ...]:
     return tuple(round(float(v), digits) + 0.0 for v in values)  # rounds away the 1e-16 noise of a rotation
 
@@ -1109,9 +1188,13 @@ class _Builder:
         if feature.op == "import":
             return self._import(feature)
         plane = brep.SketchPlane(a["plane"], a["offset"])
+        profile = a["profile"]
+        if isinstance(profile, brep.Path2):
+            profile, notes = snap_concentric_arcs(profile)
+            self.warnings.extend(f"feature {feature.index} '{feature.name}': {note}" for note in notes)
         if feature.op == "extrude":
-            return brep.make_prism(a["profile"], plane, a["distance"], a["taper"])
-        return brep.make_revolution(a["profile"], plane, a["axis"], a["angle"])
+            return brep.make_prism(profile, plane, a["distance"], a["taper"])
+        return brep.make_revolution(profile, plane, a["axis"], a["angle"])
 
     def _import(self, feature: Feature) -> brep.Solid:
         pointer = f"{feature.pointer}/file"

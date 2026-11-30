@@ -105,7 +105,7 @@ def test_a_microsecond_window_gets_one_si_prefix_on_its_ticks_and_the_result_say
     assert x["si_prefix"]["prefix"] == "m" and x["si_prefix"]["unit"] == "ms" and x["si_prefix"]["factor_s"] == 1e-3
     assert any("x axis" in w and "tick labels are in ms" in w for w in r.warnings)
     labels = texts(svg_text(r))
-    assert "2.102 ms" in labels and not any("e-3" in t for t in labels) and "Time (s)" in labels  # the caller's title is untouched
+    assert "2.102 ms" in labels and not any("e-3" in t for t in labels) and "Time (s, ticks in ms)" in labels  # round 4 (F3-16): the title names the tick unit, never seconds over ms ticks
 
 
 @pytest.mark.parametrize(

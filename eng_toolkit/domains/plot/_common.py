@@ -199,6 +199,26 @@ def number_token(token: str, param: str, what: str) -> float:
     return value
 
 
+def factor_param(raw: Any, name: str) -> float:
+    """A style multiplier (default 1): a finite nonzero number, plain or as text such as '1e-3'; the plotted value is factor x data value."""
+    if isinstance(raw, str):
+        value = number_token(raw, name, f"'{name}'")
+    elif isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        fail(name, f"'{name}' must be a number such as 0.001, got {short(raw)}")
+    else:
+        try:
+            value = float(raw)
+        except OverflowError:
+            fail(name, f"'{name}' is far outside the range of a double-precision number", "input.out_of_range")
+    if not math.isfinite(value):
+        fail(name, f"'{name}' must be a finite number, got {short(raw)}")
+    if value == 0.0:
+        fail(name, f"'{name}' is 0, which would flatten every value to 0; give the multiplier to apply to the column values (1 = unchanged)")
+    if not 1e-30 <= abs(value) <= 1e30:
+        fail(name, f"'{name}' = {value:g} is outside 1e-30..1e30 in magnitude", "input.out_of_range", min=1e-30, max=1e30)
+    return value
+
+
 def range_param(raw: Any, name: str) -> tuple[float, float] | None:
     """``"min,max"`` as two numbers with min < max, or None for blank (automatic)."""
     if raw is None or (isinstance(raw, str) and not raw.strip()):
@@ -356,6 +376,6 @@ __all__ = [
     "BINS_RANGE", "Computed", "DECIMATE_PER_PX", "INLINE_SVG_MAX", "JobHandle", "MAX_BAR_SERIES", "MAX_BLANK_LINES", "MAX_CATEGORIES", "MAX_CELL_CHARS",
     "MAX_COLUMNS", "MAX_CSV_BYTES", "MAX_HEADER_CHARS", "MAX_LABEL", "MAX_PATH", "MAX_POINTS", "MAX_REF_LINES", "MAX_SERIES",
     "MAX_SERIES_TEXT", "NUMBER", "PANELS_RANGE", "SIZE_RANGE", "STANDING", "VALUE_ABS_MAX", "VALUE_ABS_MIN", "band_param", "choice",
-    "clean", "clean_text", "column_param", "fail", "flag", "name_list", "number_token", "point_param", "pointer_token", "range_param", "record_text", "ref_lines",
+    "clean", "clean_text", "column_param", "factor_param", "fail", "flag", "name_list", "number_token", "point_param", "pointer_token", "range_param", "record_text", "ref_lines",
     "replaced_text_warning", "run", "scrub", "scrub_text", "short", "split_records", "text_param", "whole",
 ]

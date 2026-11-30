@@ -269,9 +269,15 @@ def test_the_bend_is_seen_without_ribs_and_r3_passes(ocp, arcs):
 
 
 def test_via_arc_bend_cylinders_off_axis_by_7e_5_mm_are_one_bend(ocp):
-    from eng_toolkit import brep
+    from unittest.mock import patch
 
-    solid = brep.read_solid(Path(build(bracket_spec(3.0, arcs="via", ribs=False), "L_via_axes")), param="model_path")
+    from eng_toolkit import brep
+    from eng_toolkit.domains.geometry import part as partspec
+
+    # as a STEP from another CAD system has it: since round 4 geometry_make_part snaps such arcs onto one centre (tests/test_geometry_r4.py)
+    with patch.object(partspec, "snap_concentric_arcs", lambda path: (path, [])):
+        step = build(bracket_spec(3.0, arcs="via", ribs=False), "L_via_axes")
+    solid = brep.read_solid(Path(step), param="model_path")
     inv = brep.inventory(solid)
     bends = [c for c in brep.cylinder_facts(solid, inv) if c.span_rad < 6]
     assert len(bends) == 2

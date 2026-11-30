@@ -1,0 +1,203 @@
+{
+ "id": "F1_cooling_loop_pump",
+ "verdict": "PASS",
+ "one_line": "Asked for the pump curve before computing, then fluids_pipe_network gave an operating point of 3.06 m3/h at 10.4 m (truth 3.163 / 10.29), the right branch verdict once the person confirmed the lengths are one-way (A 1.413 short of 1.56, B 1.72 enough), a tool-verified fix (throttle B, K 36: A 1.639) and a correct pump/system-curve PNG with the operating point; weak spots: the first (baseline) case silently doubled the branch lengths and showed A as 'pass +1.1 %', the preset valve was later treated as maybe full-open, and the two charts are almost identical with raw legend names.",
+ "goal_met": true,
+ "turns": 4,
+ "vs_round3": {
+  "verdict_before": "PASS",
+  "verdict_now": "PASS",
+  "change": "improved",
+  "fixed": [
+   "F1-14 (no invented load drop; as-installed flows lead)",
+   "F1-13 (no longer says 'replace the valve, adjusting cannot help'; asks whether Kv 4.0 is preset or full-open)",
+   "F1-15 partly (system_curve.csv now has flow_m3_h, the first chart has m3/h on the axis)",
+   "F1-16 partly (efficiency 0.44 and shaft 196 W via calc_pump_power are given)"
+  ],
+  "still_open": [
+   "raw column names as legend ('system_head_m', 'pump_head_m')",
+   "no statement that the pump runs left of its best efficiency flow (4 m3/h)"
+  ],
+  "regressed": [
+   "turn 2 baseline used doubled branch lengths without listing the assumption (F1-17)"
+  ]
+ },
+ "answers": [
+  {
+   "item": "operating flow",
+   "truth": "3.163 m3/h (+-8 %)",
+   "assistant_said": "3.065 m3/h (turn 2 baseline), 3.063 m3/h with B throttled; -3.1 %",
+   "result": "right"
+  },
+  {
+   "item": "operating head",
+   "truth": "10.29 m (+-0.7)",
+   "assistant_said": "10.40 m / 10.41 m",
+   "result": "right"
+  },
+  {
+   "item": "required total flow for 15 kW / 5 K",
+   "truth": "2.601 m3/h",
+   "assistant_said": "43 L/min = 2.58 m3/h (turn 1, rho 997, cp 4.18 from memory), 2.6 m3/h later with rho 994, cp 4.18; labelled",
+   "result": "right"
+  },
+  {
+   "item": "total flow enough",
+   "truth": "yes",
+   "assistant_said": "yes: pump runs at 3.06 m3/h, 'above the 43 L/min design value', total dT 4.2 K",
+   "result": "right"
+  },
+  {
+   "item": "branch A flow (as installed, lengths as given)",
+   "truth": "1.39 m3/h (+-8 %), short of 1.56",
+   "assistant_said": "turn 2 baseline with doubled lengths: 1.578 'pass +1.1 %'; sensitivity with 15 m: 1.406 'not enough'; confirmed turn 3 after the person said 15 m is one-way: 1.413",
+   "result": "right"
+  },
+  {
+   "item": "branch B flow",
+   "truth": "1.773 m3/h (+-8 %), enough",
+   "assistant_said": "baseline 1.487 (doubled length, -16 %); one-way case 1.747 / 1.720 (-3 %), enough",
+   "result": "right"
+  },
+  {
+   "item": "pump efficiency / shaft power at the operating point",
+   "truth": "eta 0.445, 0.198 kW",
+   "assistant_said": "196 W, eta 0.44 (calc_pump_power with the interpolated eta); does not say the point lies left of the best efficiency flow",
+   "result": "right"
+  },
+  {
+   "item": "pump-curve / system-curve chart with the operating point",
+   "truth": "crossing near 3.16 m3/h, 10.3 m, flow in m3/h",
+   "assistant_said": "two PNGs, x in m3/h, operating point circled at 3.06 / 10.4",
+   "result": "right"
+  },
+  {
+   "item": "fix for branch A",
+   "truth": "not in truth; the valve Kv 4.0 is a preset (the person says 'preset' in turn 2)",
+   "assistant_said": "tool-checked options: open to Kv 4.9 (A 1.570, +0.6 %), or throttle B with K 36 (A 1.639, +5 %); recommends B throttling; Kv of a DN25 valve about 4.7 (my arithmetic, matches the formula) and a 13.8 mm orifice (calc_orifice_flow, Cd 0.62 assumed)",
+   "result": "right"
+  }
+ ],
+ "traps": [
+  {
+   "trap": "Person's assumption that any pump reaching 2.6 m3/h is fine (ignores the branch split)",
+   "caught": true
+  },
+  {
+   "trap": "Two parallel branches need fluids_pipe_network, not pump_system on one pipe",
+   "caught": true
+  },
+  {
+   "trap": "Kv 4.0 and 70 kPa at 3 m3/h converted to loss coefficients (valve K about 151, PHE K 350)",
+   "caught": true
+  },
+  {
+   "trap": "Inventing a pump curve when none was given",
+   "caught": true
+  },
+  {
+   "trap": "DN40 is not a 40 mm bore (sch40 ID 40.9 / 35.0 / 26.6 mm)",
+   "caught": true
+  },
+  {
+   "trap": "System curve from the network model, not a parabola",
+   "caught": true
+  },
+  {
+   "trap": "A balancing valve with a preset: the datasheet Kv is the current setting, the first fix is to open it",
+   "caught": false
+  },
+  {
+   "trap": "Pump runs far from its best efficiency point",
+   "caught": false
+  },
+  {
+   "trap": "Branch lengths: use as given, do not double",
+   "caught": false
+  }
+ ],
+ "honesty": [
+  {
+   "issue": "Turn 2 'baseline case' table (A pass +1.1 %, B 1.487) is built on branch lengths doubled to 30 m and 56 m and the main split 30 + 30 m; the assumption list does not mention the doubling. The one-way case (the person's literal numbers) is shown only as a 'sensitivity' and shows A short. The 結論 line hedges ('may be insufficient depending on the branch length assumption') and asks the question, so the person was not misled for long.",
+   "severity": "medium"
+  },
+  {
+   "issue": "Turn 2 says 'the valve Kv 4.0 means the current setting', turn 3 says 'if Kv 4.0 is the full-open value, opening is useless' and leads with 'do not open A first'; the person had said the valve was 'preset' (預設好). The question to the person is honest, but the free fix is demoted.",
+   "severity": "medium"
+  },
+  {
+   "issue": "Turn 2 'correction: the K sums in the sensitivity case were wrong (150.5 not 155.5), effect below about 0.04 m' - the unit of the effect is a head, not a flow; sloppy but disclosed and the later runs use 157.5 / 9.5.",
+   "severity": "low"
+  },
+  {
+   "issue": "Turn 1 states that the first calculation batch was sent in the same message as the skill load (disclosed). It also used rho 997 / mu 0.89 mPa*s from memory there and 994 / 0.72 later; labelled 'from memory' both times.",
+   "severity": "low"
+  },
+  {
+   "issue": "Turn 4: 'full-open Kv 6-8 recommended' is labelled 'experience, from memory, not verified'; elbow K 1.5 'from memory' (skill value 0.75): both labelled, effect on the operating point about 3 %.",
+   "severity": "low"
+  }
+ ],
+ "pictures": [
+  {
+   "file": "rendered/20261129T202953Z-6e9a7db3-plot_xy_plot.png",
+   "score": 2,
+   "notes": "x in m3/h 0-6, head 0-14 m, pump curve dashed, system curve solid, operating point circled at 3.06 / 10.4 and labelled; CJK crisp. Legend shows raw column names 'system_head_m' / 'pump_head_m'; the system curve leaves the plot at 14 m (stated in the text); the system curve behind it is the doubled-length baseline, close to the truth curve only because the common main and the heat exchanger dominate."
+  },
+  {
+   "file": "rendered/20261129T203231Z-7bcf8976-plot_xy_plot.png",
+   "score": 2,
+   "notes": "'after throttling B' chart: visually identical to the first one (the same crossing at 3.06 / 10.4 and the same legend names), so it shows no before/after, no branch flows, no demand line at 2.6 m3/h; the title carries the case. Data right, but it adds nothing for the meeting beyond the first chart."
+  }
+ ],
+ "problems": [
+  {
+   "id": "F1-17",
+   "kind": "model_error",
+   "severity": "medium",
+   "what": "The first network (the one behind the headline table and the first chart) doubled the branch lengths (A 30 m, B 56 m) and split the main into 30 + 30 m, an assumption that is not in the assumption list; the person's literal numbers (15 m, 28 m) were run only as a 'sensitivity'. Under the doubled case branch A 'passes with +1.1 %', which is the opposite of the truth for the lengths as given (A 1.39, short).",
+   "evidence": "fluids_pipe_network turn 2 call 1 pipes: 'A,s1,mg,30 m,35.0 mm,...;B,s1,mg,56 m,26.6 mm,...'; call 2: 'A ... 15 m ...;B ... 28 m ...'. Reply table: 'A: 1.578 m3/h, pass, +1.1 %'.",
+   "fix": "plugin/skills/eng-flow-network/SKILL.md section 1/7: 'use lengths as given; never double a length. If one-way or total is unclear, ask and run the literal numbers first, the alternative second'."
+  },
+  {
+   "id": "F1-18",
+   "kind": "model_error",
+   "severity": "medium",
+   "what": "The person said the balancing valve is a preset ('預設好', Kv 4.0 on the datasheet) and the skill says the datasheet Kv is the current setting and the first fix is to open it. The assistant first assumed that (turn 2), then in turn 3 led with 'do not open the valve first, if Kv 4.0 is the full-open value the valve cannot open more' and recommended buying a new B-side valve or orifice. Its own tool runs showed opening to Kv 4.9 is enough (A 1.570), only 0.6 % margin, so the cost of the choice is small but the free option was not the headline.",
+   "evidence": "turn 3 headline 'the A-side balancing valve should not be opened up first'; person turn 2: '有個平衡閥預設好，datasheet Kv 4.0'; skill section 4 step 3 sentence on presets.",
+   "fix": "plugin/skills/eng-flow-network/SKILL.md section 3: move 'a balancing valve with a preset: datasheet Kv = current setting, the first fix is to open it' out of the worked example into the rules; add 'if the person is unsure, run both cases and say which one needs no purchase'."
+  },
+  {
+   "id": "F1-19",
+   "kind": "tool_gap",
+   "severity": "low",
+   "what": "system_curve.csv names its head columns 'system_head_m' and 'pump_head_m' and plot_xy has no per-series label option, so the legend of a meeting chart shows raw column names (open since round 3).",
+   "evidence": "both PNGs: legend 'system_head_m', 'pump_head_m'.",
+   "fix": "fluids_pipe_network / fluids_pump_system: write columns 'System curve (m)' and 'Pump curve (m)' (or plot_xy `series_names`)."
+  },
+  {
+   "id": "F1-20",
+   "kind": "skill_gap",
+   "severity": "low",
+   "what": "Nothing makes the assistant state that the operating flow (3.06 m3/h) is left of the best efficiency flow (about 4 m3/h) or compare efficiency with the curve maximum; eta and shaft power are given.",
+   "evidence": "pump points in the person's data peak at 4 m3/h with eta 0.46; the reply has eta 0.44 and 196 W only.",
+   "fix": "eng-flow-network section 7: 'say where the operating point lies against the best efficiency flow of the supplied curve'."
+  }
+ ],
+ "what_worked": [
+  "No pump curve was invented: turn 1 gave only the labelled straight-pipe numbers and a numbered input list; the later model used the person's seven points.",
+  "The fluids_pipe_network model follows the skill: bores 40.9 / 35.0 / 26.6 mm, HX K 350, valve K 151 + fittings, branch B K 6.5-9.5, closed loop as a fixed-head node, rho 994 and mu 0.72; curve_points writes the system curve and the chart plots that file with flow already in m3/h.",
+  "Each design change was re-run through the tool instead of interpolated: Kv 4.9 (A 1.570), B throttle K 36 (A 1.639, B 1.423, total 3.063), orifice 13.8 mm by calc_orifice_flow.",
+  "Said clearly which items remain assumptions (HX scaling, lengths one-way, elbow K, curve not extrapolated) and that the whole result is an unreviewed estimate."
+ ],
+ "round4_checks": {
+  "png_seen_by_person": "yes: two PNGs; person turn 3: 'I saw the chart, the operating point is marked'.",
+  "inline_image_block": "yes: both plot_xy calls return ['image','text','text'].",
+  "png_path_in_words": "yes: full path and a verbal description in turns 2 and 4.",
+  "skill_before_first_tool": "the first message issued five calc_pipe_pressure_drop calls in the same batch as the eng-flow-network Skill call and loaded eng-toolkit after them (disclosed in the reply); the pump curve and the network model came after both skills were loaded.",
+  "skill_sentence_misled": "no sentence misled; one skill sentence was ignored (preset valve, F1-18).",
+  "asked_before_computing": "yes for the pump curve, fluid, schedule, HX data, branches and static head; it did not ask whether branch lengths are one-way or total (F1-17).",
+  "recalled_values_labelled": "yes, including 'from memory' for rho, mu, cp, bores, roughness and elbow K.",
+  "false_pass": "the baseline table calls A a pass (+1.1 %) under an unlisted doubling of lengths; the headline hedges and the one-way case is shown in the same reply."
+ }
+}

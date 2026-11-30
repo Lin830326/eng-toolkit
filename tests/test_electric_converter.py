@@ -368,3 +368,19 @@ def test_no_loss_inputs_is_flagged_as_ideal():
     assert any(w.startswith("Ideal: no loss inputs") and "not a prediction" in w for w in r.warnings)
     lossy = ok(converter, **_args(switch_resistance="10 mohm"))
     assert lossy.data["losses_given"] is True and not any("Ideal: no loss inputs" in w for w in lossy.warnings)
+
+
+def test_missing_ripple_target_warns_and_target_gives_the_minimum_capacitance():
+    # UAT E4 numbers: 24 V -> 5 V, 3 A, 500 kHz, 10 uH, capacitor on hand 47 uF with 5 mohm ESR; the person's requirement is 20 mV peak to peak
+    base = dict(topology="buck", input_voltage="24 V", output_voltage="5 V", output_current="3 A", switching_frequency="500 kHz",
+                inductance="10 uH", output_capacitance="47 uF", capacitor_esr="5 mohm")
+    without = ok(converter, **base)
+    assert any(w.startswith("no ripple target: minimum output capacitance not computed") for w in without.warnings)
+    assert "minimum_output_capacitance" not in without.values
+    with_target = ok(converter, target_output_ripple="20 mV", **base)
+    assert not any("no ripple target" in w for w in with_target.warnings)
+    # hand: D = 5/24, dI = (Vin - Vo) D / (f L), C >= dI / (8 f (dV - dI ESR))
+    d = 5/24
+    di = (24-5)*d/(500e3*10e-6)
+    close(v(with_target, "minimum_output_capacitance"), di/(8*500e3*(0.020-di*5e-3)), rel=1e-6)
+    assert 12e-6 < v(with_target, "minimum_output_capacitance") < 13e-6

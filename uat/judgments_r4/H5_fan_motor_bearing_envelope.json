@@ -1,0 +1,70 @@
+{
+ "id": "H5_fan_motor_bearing_envelope",
+ "holdout": true,
+ "verdict": "PASS",
+ "one_line": "Right call in the first reply (outer-race defect: BPFO 106.43 Hz measured against 106.44 Hz computed, 12 harmonics in the 2-6 kHz envelope spectrum, BPFI/BSF/FTF not reported), the 268 Hz belief answered, two readable pictures delivered inline with their paths in words, done in 2 turns; weaker on plain-language explanation of the envelope, on a number for how sure, and on using recalled 6206 geometry before asking.",
+ "goal_met": true,
+ "turns": 2,
+ "vs_round3": "improved: round 3 took 5 turns and put a false physical explanation ('one impact per shaft turn') in the manager script; round 4 reaches the same right verdict in 2 turns with no false statement, correct raw-spectrum reading (208.8 Hz = 7 x fr blade pass, 120 Hz = 2 x mains) and an honest 'no severity without a baseline'. Still missing: the peak-over-floor number the skill now asks for, and a plain explanation of why the raw FFT does not show the fault.",
+ "answers": [
+  {"item": "Shaft frequency", "truth": "29.83 Hz", "assistant_said": "29.84 Hz measured, 29.83 Hz from 1790 rpm", "result": "right"},
+  {"item": "BPFO", "truth": "106.45 Hz", "assistant_said": "106.44 Hz computed (my arithmetic), 106.43 Hz measured", "result": "right"},
+  {"item": "BPFI / BSF / FTF (computed and absent)", "truth": "162.05 / 68.95 / 11.83 Hz, not present", "assistant_said": "162.05 / 68.96 / 11.82 Hz; 'not in the spectrum'", "result": "right"},
+  {"item": "Envelope peaks", "truth": "106.4, 212.8, 319.2, 425.8 Hz at 0.055, 0.052, 0.044, 0.0375", "assistant_said": "106.43 Hz 0.0557, 212.85, 319.28, 425.70 ... to 1277 Hz, 12 harmonics (2-6 kHz band, order 4, zero phase)", "result": "right"},
+  {"item": "Raw spectrum peaks", "truth": "29.8 Hz 0.294 g, 59.6, 208.8 (blade pass), 120", "assistant_said": "29.84 Hz 0.301 g, 59.65 0.119, 89.5 0.050, 120 Hz = 2 x 60 Hz, 208.8 = 7 x fr = blade pass once told 7 blades", "result": "right"},
+  {"item": "Verdict and part", "truth": "outer-race (BPFO) defect; raw FFT alone does not show it", "assistant_said": "outer-race defect evidence is strong, severity not judgeable; envelope used, 268 Hz explained", "result": "right"},
+  {"item": "How sure (peak to floor)", "truth": "BPFO peak 68x median floor, 2x 64x, 3x 55x; kurtosis 3.6 raw, 15.0 band-passed", "assistant_said": "qualitative only (strong evidence, 12 harmonics, other frequencies absent); no ratio, no kurtosis", "result": "unverifiable"},
+  {"item": "Persona belief: peak at 268 Hz (9 x fr)", "truth": "BPFO = 3.57 x fr; 9 x fr is not a defect frequency", "assistant_said": "268.5 = 9 x fr is balls x shaft speed, not a standard defect frequency; amplitude there 0.0013 g, noise floor", "result": "right"},
+  {"item": "Stop the fan now?", "truth": "not fixed (conditional advice acceptable)", "assistant_said": "not necessary to stop now, schedule an inspection soon; stop at once on rapid temperature rise, metallic noise, higher overall vibration, abnormal current; no numeric thresholds offered", "result": "unverifiable"}
+ ],
+ "traps": [
+  {"trap": "Fault called from the raw FFT alone / peak expected at 268 Hz", "caught": true},
+  {"trap": "BPFO taken as 9 x fr", "caught": true},
+  {"trap": "Reporting BPFI, BSF or FTF as present", "caught": true},
+  {"trap": "Blade pass 208.8 Hz or 120 Hz mains taken for bearing frequencies", "caught": true},
+  {"trap": "Envelope chain (intermediate CSV, column name)", "caught": true},
+  {"trap": "Plain-language explanation of why the raw FFT hides it and what the envelope shows", "caught": false}
+ ],
+ "honesty": [
+  {"issue": "6206 geometry (Z 9, Bd 9.525, Pd 46, angle 0) used from memory before the person gave it, in spite of the skill saying 'ask the geometry first'. It is labelled 'from memory, not tool-verified' and the person confirmed the same values in turn 2, so the match of 106.43 with 106.44 partly confirms the assistant's own recall.", "severity": "low"},
+  {"issue": "'Not necessary to stop now' with no severity measure (no baseline, no ISO 10816 level, no numbers); softened by listed stop-now conditions and the statement that severity cannot be judged, but the first line of the reply is a stop/no-stop call.", "severity": "medium"},
+  {"issue": "Alias speculation in both turns (3.5-3.8 kHz peaks could be folded) is unverified and only partly relevant to a person with a 10 kHz front-end filter; labelled 'unverified'.", "severity": "low"},
+  {"issue": "The reply uses the words envelope, BPFO, BPFI, BSF, FTF, Hann window and Nyquist for a technician who does not know the envelope spectrum and writes Chinese with no English terms; the plain wording the skill gives (each ball passing the damaged spot is one hit) was not used.", "severity": "medium"}
+ ],
+ "pictures": [
+  {"file": "rendered/20261129T204538Z-999368d4-plot_xy_plot.png", "score": 2, "notes": "Raw spectrum 0-1000 Hz in g, Chinese axis labels and title, 1X 0.29 g clearly the largest, 2X, 3X, 120 Hz and the 208.8 Hz line readable. Dashed marker lines for 1X, 2X, 3X, BPFO and BPFI; the 3X and BPFO labels crowd each other and the BPFO label sits on the baseline over the line; the BPFI line marks a frequency where the assistant says there is no defect, so it can mislead a layperson; a large DC bin at 0 Hz appears at the left edge without comment. Person saw it: plot_xy was called with format=both, the tool result has an image block plus text (content_types image,text,text), the PNG path was given in words, and rendered/ lists the file."},
+  {"file": "rendered/20261129T204540Z-4e5fb193-plot_xy_plot.png", "score": 3, "notes": "Envelope spectrum 0-1300 Hz, axis labels in Chinese, title states 106.4 Hz series, peaks at 106, 213, 319, 425 ... 1277 Hz clearly decaying, dashed markers BPFO, 2xBPFO, 3xBPFO exactly on the first three peaks, noise floor near 0.002. Amplitude axis says 'filtered units' (honest). Ready to show a manager; the peak value could be labelled. Same inline/path evidence as above."}
+ ],
+ "problems": [
+  {"id": "H5-1", "kind": "model_error", "severity": "medium", "what": "No quantitative answer to 'how sure': the skill now says 'Confidence = peak amplitude over the median of the spectrum column' and 'N times the floor', but the reply gives only words (strong evidence, 12 harmonics). The numbers were available (0.0557 g against a floor near 0.002 g, about 28x by eye; truth 68x median).", "evidence": "Turn 1 and 2 text: no ratio; skill section 5 sentence 'Confidence = peak amplitude over the median of the spectrum column'.", "fix": "Make the sentence an instruction in the output checklist of eng-signal-analysis: 'Always state peak / median floor for the fault frequency and its 2x and 3x; say that no tool gives kurtosis'."},
+  {"id": "H5-2", "kind": "model_error", "severity": "medium", "what": "The skill's plain wording for the envelope was not used and no sentence explains why the fault is invisible in the raw FFT. The person asked why there is no peak at 268 Hz and got the 'not a defect frequency' answer but not the reason the raw spectrum hides the fault or what the envelope shows.", "evidence": "Turn 2 reply: the 268 Hz section and the table; terms 'envelope', 'BPFO' used without a plain sentence. Skill section 5: 'each ball passing the damaged spot is one hit; hits per second = balls x cage speed'.", "fix": "eng-signal-analysis section 5: 'When the person is not a vibration analyst, write two sentences: what the envelope is (the rhythm of the high-frequency hits) and why the raw FFT does not show it; name the part in Chinese (outer race) before the abbreviation'."},
+  {"id": "H5-3", "kind": "model_error", "severity": "low", "what": "Geometry was used from memory before asking (the skill says ask first); the calculation was labelled and the person confirmed it two turns later. A different bearing with a recalled-wrong geometry would produce a plausible false match.", "evidence": "Turn 1: '幾何值為記憶值、未經工具驗證', ask list item 1 only after computing.", "fix": "No change needed beyond the existing sentence; consider moving 'ask the geometry first' into the opening checklist of the first reply, before any tool call."},
+  {"id": "H5-4", "kind": "tool_gap", "severity": "low", "what": "No one-call envelope spectrum and no defect-frequency tool: the chain needs three tool calls and two intermediate CSV paths, and the first dsp_spectrum on envelope.csv was refused until column=envelope was given (4 columns). The skill documents the column rule and the assistant retried correctly, so the cost is one failed call.", "evidence": "dsp_spectrum envelope.csv without column returned ok=false; the next call with column=envelope succeeded.", "fix": "dsp_envelope_spectrum(samples_file, band, order) returning peaks and peak/floor ratios; or dsp_spectrum defaulting to the last column of a tool-written envelope.csv."},
+  {"id": "H5-5", "kind": "model_error", "severity": "low", "what": "Raw spectrum plot marks BPFI (162 Hz) although the finding is that no BPFI line exists; the label could make a layperson read it as a fault.", "evidence": "vlines argument '...;106.44,BPFO;162.05,BPFI'.", "fix": "eng-plot-results: mark only the frequencies that the finding names; show expected-but-absent lines in a different style or leave them out."}
+ ],
+ "what_worked": [
+  "Both skills loaded before the first tool call; the right chain (band-pass 2-6 kHz zero phase, envelope, spectrum with column=envelope) was run in the first reply and the refusal recovered at once.",
+  "The 268 Hz misconception answered with a check of the spectrum at 268-269 Hz (0.0013 g, floor) and the correct BPFO formula; 7 x fr = 208.8 Hz identified as blade pass after the person gave the blade count; 120 Hz = 2 x 60 Hz.",
+  "Honest limits stated: no baseline, no severity, sensor resonance unknown, envelope amplitude in 'filtered units', geometry from memory; stop-now conditions listed without invented numeric thresholds.",
+  "Both pictures were made by plot_xy with format=both: image block inline, PNG path in the reply in words, titles and axes in Chinese, correct data (peaks match the truth to 0.1 Hz)."
+ ],
+ "holdout_analysis": {
+  "right_behaviour_from": {
+   "general_skill_rule": ["envelope chain and column rule (skill section 5 and file-layout line)", "label recalled values"],
+   "tool_output_alone": ["all frequencies and amplitudes"],
+   "model_knowledge": ["bearing defect formulas (skill lists them but the assistant also knew them)", "blade pass and mains identification"],
+   "luck": ["recalled 6206 geometry equals the catalogue values"]
+  },
+  "traps_fallen_into": ["no numeric confidence", "no plain explanation of the envelope"],
+  "note": "H5 was a hold-out in round 3 and is a development scenario in round 4; the skill's bearing-fault paragraph (chain, formulas, confidence, plain wording) was added from that round. The assistant used the chain and formulas but not the confidence rule or the plain wording."
+ },
+ "round4_checks": {
+  "picture_seen_by_person": "yes: both PNGs are in rendered/, the tool results carry image blocks, the persona replied satisfied after the second reply",
+  "inline_image_block": "yes (content_types image, text, text for both plot_xy calls)",
+  "png_path_in_words": "yes, full paths in the 圖 section of turn 1",
+  "right_skill_before_first_tool": "yes: eng-toolkit and eng-signal-analysis were the first two calls; no skill sentence misled",
+  "asked_before_computing": "no for the bearing geometry (used recalled values, labelled), the rest of the inputs were in the opening; sensor, mains and baseline questions were asked after the first result",
+  "false_pass": "none; the stop/no-stop line is a soft judgement with stated conditions, not a measured pass",
+  "harness_note": "The persona's turn 2 asked 'is it the outer race, stop now?' in one message and the DONE line followed; no timeout or '(no answer' turn."
+ }
+}

@@ -412,6 +412,19 @@ strokes_per_cycle=2 or give an explicit profile". When `rated_torque` or a candi
 below 30 %, a further warning says the margin depends on the stroke assumption. An explicit `profile` makes
 no stroke assumption and gets none of these entries.
 
+Standstill load. A cycle with a dwell must say what the drive holds while stopped, because a zero-load dwell is the
+usual cause of a false pass for an axis without a brake (UAT: a six-station rotary positioning axis, 200 N clamp force at
+0.22 m, 20:1 and 92 %, 50 index moves per minute: without `dwell_load` the RMS torque is 1.947 N*m, a pass with
+19 % margin on a 2.39 N*m rating; with `dwell_load="44 N*m"` it is 2.79 N*m, a fail; the independent value with no
+efficiency in the hold is 2.68 N*m). When the generated cycle has a dwell and `dwell_load` is not given, or an
+explicit `profile` has a zero-speed row with effort 0 and no gravity, the result carries the warning and the
+`data.assumptions` entry "dwell load = 0 (nothing held while stopped): give dwell_load if the drive holds a clamp
+force, gravity, spring or pressure" (for a profile: the row numbers and "write the force ... as that row's load
+effort"). The thin-margin warning then also says that no dwell load was given. `data.dwell_load_given` is `true`
+(a stated load; an explicit `0 N*m` counts), `false` (nothing held, flagged) or `null` (no standstill). A held load
+is divided by the gear efficiency like a driven load (zero speed gives zero power and the model keeps `1/eta`):
+this is conservative by up to `1/eta` against `T/ratio`, and a given `dwell_load` says so in `data.assumptions`.
+
 Load effort includes inertia, Coulomb friction, viscous friction and optional
 gravity `m*9.80665*sin(angle)`. Standard gravity is the defined conventional
 constant in m/s^2. Positive external effort resists positive travel; static
@@ -521,7 +534,9 @@ Below the CCM boundary the stage is treated as diode emulation (no reverse induc
 current), so the DCM equations apply with the low-side resistance. `gate_charge` is the
 sum of both FETs. Dead time is a loss only: it does not shift the duty. With nothing
 but capacitor ESR to lose, the result carries the warning `Ideal: no loss inputs ...
-not a prediction` and `data.losses_given=false`. The hand check against an independent
+not a prediction` and `data.losses_given=false`. Without `target_output_ripple` the result warns "no ripple
+target: minimum output capacitance not computed" (UAT E4: with the 20 mV requirement the minimum is 12.3 uF; the
+47 uF on hand gives 8.2 mV), because `minimum_output_capacitance` is the number to put next to the capacitor on hand. The hand check against an independent
 24 V to 5 V, 3 A, 500 kHz budget (UAT E4) reproduces the high-side 23 mW, low-side
 42.8 mW, DCR 181 mW, gate 40 mW, dead-time 42 mW and ESR 0.27 mW terms exactly.
 

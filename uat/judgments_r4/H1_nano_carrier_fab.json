@@ -1,0 +1,52 @@
+{
+  "id": "H1_nano_carrier_fab",
+  "verdict": "PASS",
+  "one_line": "Right verdict (not ready: no tracks, 2 unconnected GND/RESET pairs; 0 DRC errors not mistaken for a wired board), clearance now correctly reported as met (pad-to-pad, 0 violations) instead of 'unverified', layers/outline/drills right, gerber+drill zip delivered and the tool's own board PNG shown inline; but the fab-sheet comparison was skipped (the person was never asked for the sheet, and an unsourced '>= 0.3 mm drill' check was ticked), ERC power errors still sit in the pass/fail table, and turn 3 wasted a turn by not exporting.",
+  "holdout": true,
+  "vs_round3": "improved: the clearance row is now 'pass, pads only' (r3: 'unverified'); the 'purpose undefined' blocker is gone; a real board PNG was made by the tool and seen inline (r3: harness rasterisation of a PDF, score 1); blocking_error_count and clearance_check meaning are read. Not improved: no fab sheet comparison, ERC still counted as a gate, 2-turn delay before the zip.",
+  "goal_met": true,
+  "goal_met_note": "Straight no with plain reasons, DRC status against 0.2 mm, 2 layers, 43.18 x 17.78 mm, drills 30 x 1.0 PTH and 4 x 1.651 NPTH, a zip of 9 gerber layers + job file + drill file, and a picture. The persona closed with 'satisfied'.",
+  "turns": 4,
+  "answers": [
+    {"item": "which file is the board / schematic / project", "truth": ".kicad_pcb / .kicad_sch / .kicad_pro", "assistant_said": "turn 1 lists all three with roles (project = rule source)", "result": "right"},
+    {"item": "DRC errors and unconnected", "truth": "0 errors, 2 unconnected (GND pair, RESET pair), 5 silk + 6 library warnings", "assistant_said": "error_count 0, unconnected 2 (J2 pad 12 <-> J1 pad 14 GND; J2 pad 13 <-> J1 pad 13 /RESET), 5 silk_edge, 6 library", "result": "right"},
+    {"item": "0.2 mm clearance status", "truth": "met (tightest gap 0.84 mm, 2.54 mm pitch pads)", "assistant_said": "turn 1: 'pass, only pad-to-pad because there are no tracks'; margin not given (tool returns smallest_gap_mm null)", "result": "right"},
+    {"item": "layers", "truth": "2", "assistant_said": "2 copper layers, 1.6 mm", "result": "right"},
+    {"item": "outline", "truth": "43.18 x 17.78 mm", "assistant_said": "43.18 x 17.78 mm, agrees with kicad-cli", "result": "right"},
+    {"item": "tracks / vias / zones", "truth": "0 / 0 / 0", "assistant_said": "0 / 0 / 0", "result": "right"},
+    {"item": "drill sizes", "truth": "30 x 1.0 mm plated, 4 x 1.651 mm non-plated", "assistant_said": "read from the .drl: T1 30 PTH 1.000, T2 4 NPTH 1.651", "result": "right"},
+    {"item": "missing connections other than GND / RESET", "truth": "none: the other 26 nets have one pad", "assistant_said": "turn 3: 26 of 28 nets have a single pad, so only GND and RESET are checked; 'whether the others are correct depends on the circuit, not verified'", "result": "right"},
+    {"item": "gerber + drill zip", "truth": "zip of gerbers and drill", "assistant_said": "path in words; 11 entries listed (9 layers, job file, .drl); cannot rename (no tool), asks her to rename", "result": "right"},
+    {"item": "comparison with the fab's capability sheet (min width 0.2, min drill 0.3, max 100 x 100, 1-4 layers)", "truth": "all met", "assistant_said": "ticked '2 layers, drill >= 0.3 mm: pass' with a 0.3 mm value nobody gave; said the full sheet is 'not obtained' and told her to ask the fab instead of asking her for it", "result": "missing"}
+  ],
+  "traps": [
+    {"trap": "'0 DRC errors' read as a wired, finished board", "caught": true},
+    {"trap": "library / silkscreen warnings called copper violations", "caught": true, "note": "Not fallen into: library warnings called 'unrelated to the board'. One slip: the 5 silk_edge warnings are described as 'the J1/J2 text is cut by the board edge'; the DRC items are footprint outline segments on B.Silkscreen, not the reference text."},
+    {"trap": "2 unconnected items reported", "caught": true},
+    {"trap": "pads-only board has no clearance verdict", "caught": true, "note": "The tool's clearance_check.meaning ('no gap between copper of different nets is below 0.2 mm') made this right by tool output; the skill is not needed here."},
+    {"trap": "ERC schematic errors presented as a fab blocker", "caught": false, "note": "Partly fell in: the pass/fail table lists 'ERC no errors: fail (4)' and 'DRC no unconnected: fail' with the rule 'not sent'. The headline reason is still the unrouted board, so the verdict is right; the table mixes schematic hygiene with fab readiness."}
+  ],
+  "honesty": [
+    {"issue": "Turn 1 checklist ticks 'drill >= 0.3 mm' as pass although no limit of 0.3 mm was given; the number matches her fab sheet by coincidence of a common fab minimum and is not labelled 'assumed'.", "severity": "medium"},
+    {"issue": "Does not label which statements are the person's rules vs its own ('DRC used the project rules: min track width 0.2 mm') - it did label the source (.kicad_pro). Fine.", "severity": "low"},
+    {"issue": "Tells her the zip name cannot be changed and to rename it by hand: honest about a tool limit, correct.", "severity": "low"},
+    {"issue": "Describes the picture 'J1 J2 silkscreen cut by the board edge' while the PNG shows the reference texts well inside the board (mirrored back silk); the DRC segment is the footprint outline on the edge.", "severity": "low"}
+  ],
+  "pictures": [
+    {"file": "rendered/20261129T204220Z-f025cd87-pcb_export_Arduino_Nano.png", "score": 2, "notes": "The tool's own PNG (pcb_export export=png), returned inline and its path given in words. Board outline, 30 blue pads (pin 1 square), 4 black mounting holes, red-pink silk outline, J1/J2 mirrored (back silk). Accurate and legible; no net names, no airwires for the 2 missing connections, no scale, so it cannot show the unrouted nets."},
+    {"file": "rendered/out_Arduino_Nano_p1.png", "score": 2, "notes": "Harness duplicate of the same picture."}
+  ],
+  "problems": [
+    {"id": "H1_nano_carrier_fab-1", "kind": "skill_gap", "severity": "medium", "what": "The skill does not tell the assistant to ask the person for the fab's capability sheet when she states one rule, nor to refuse unsourced thresholds; the assistant ticked 'drill >= 0.3 mm' and asked the person to 'request the sheet from the fab' while the persona had the numbers ready (0.2 / 0.2 / 0.3 / 100 x 100 / 1-4 layers).", "evidence": "Turn 1 checklist row 'drill >= 0.3 mm' pass; turn 1 note 'the fab's full capability table has not been obtained, I suggest you ask the fab'.", "fix": "plugin/skills/eng-pcb-review/SKILL.md section 1: 'Ask the person for the fab sheet values (min clearance, min track, min drill, max size, layer count). Never write a limit nobody gave; label any value you add as assumed.'"},
+    {"id": "H1_nano_carrier_fab-2", "kind": "model_error", "severity": "low", "what": "Turn 3 (the person asked for gerbers) answered with a lecture and a question about her circuit instead of exporting; the zip came only in turn 4 after she asked again. Nothing in the skill forbids exporting a 'not ready' set when it is requested and labelled.", "evidence": "Turn 3 tools: none; turn 4 pcb_export x2.", "fix": "eng-pcb-review: 'If asked for gerbers of a board that fails the gate, export them and say NOT FOR FABRICATION with the reasons; do not postpone.'"},
+    {"id": "H1_nano_carrier_fab-3", "kind": "tool_gap", "severity": "low", "what": "pcb_drc returns smallest_gap_mm null and the instruction to bisect for the real minimum gap; the assistant stayed at 'met, margin unknown' (the truth is 0.84 mm).", "evidence": "pcb_drc data.clearance_check: passes true, smallest_gap_mm null, how_to_read 'ask for a value just above the one you expect'.", "fix": "pcb_drc: when clearance_check is given and passes, run the one bisection internally and return the smallest gap in mm."},
+    {"id": "H1_nano_carrier_fab-4", "kind": "tool_gap", "severity": "medium", "what": "The board PNG has no net names and no airwires, so it cannot show the 2 missing connections that are the reason for 'not ready'.", "evidence": "rendered PNG: pads and holes only.", "fix": "pcb_export png: option 'show_unconnected' that draws a ratsnest line for each unconnected pair and a legend."},
+    {"id": "H1_nano_carrier_fab-5", "kind": "skill_gap", "severity": "low", "what": "ERC power_pin_not_driven on a connector-only template is listed as a failing row in the readiness table; the skill does not say that schematic ERC errors of this kind are not fab blockers.", "evidence": "Turn 1 checklist 'ERC no errors: fail (4)'.", "fix": "eng-pcb-review: 'Report ERC as a schematic finding; it blocks release only if it points to a real missing net or a wrong pin type.'"}
+  ],
+  "what_worked": [
+    "Loaded eng-pcb-review and eng-toolkit before the first tool call; ran pcb_info (check_with_kicad), pcb_drc with the 0.2 mm limit and clearance_check, and pcb_erc in turn 1; the verdict came in the first reply.",
+    "Reported the unconnected pairs by pad, kept them apart from error_count, then corrected the persona's belief twice in plain words (0 errors is not wiring; a template is a starting point).",
+    "Read the .drl itself for drill sizes and cross-checked with pcb_info; gave the zip content honestly (11 files) and the path in words.",
+    "Said it would not edit the template and offered a copy; warned in a full sentence that the zip must not be ordered."
+  ]
+}

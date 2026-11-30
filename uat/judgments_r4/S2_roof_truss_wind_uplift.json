@@ -1,0 +1,52 @@
+{
+ "id": "S2_roof_truss_wind_uplift",
+ "verdict": "PASS",
+ "holdout": false,
+ "vs_round3": "same (PASS -> PASS): the numbers are right again, the angle section tool and plot_bar are now clean (round-3 problems S2-1 wrong opening sentence, S2-2 chart title that contradicts its data, S2-4 missing angle section, S2-5 wasted plot_bar call are gone); but the process is worse: round 3 asked before computing, round 4 ran four tool calls on a guessed truss, unit loads and E 200 GPa before loading any skill, and again no hold-down force for the uplift case.",
+ "one_line": "4 turns; after a wasted guess in turn 1 (invented web layout, 1 kN loads, E 200 GPa, before any skill), every member force in both cases matches the truth (top chord -25.445 kN snow, diagonals -7.626 kN wind, tool euler_safety_factor 1.90 vs truth 1.87), the wind-case diagonals D1/D2 are the failing members against the person's factor 2, L50x6 is shown to pass at 2.24, and a clean grouped bar chart was shown inline; no hold-down force, thin 'wind governs' statement and L/r about 260 only as a caveat.",
+ "goal_met": true,
+ "turns": 4,
+ "new_checks": {
+  "picture_seen": "Yes. plot_bar result carries an image block (content_types ['image','text','text']) and the PNG path is given in words in turn 4. The persona did not comment on the picture (it ended satisfied), so only the tool-result evidence shows delivery.",
+  "domain_skill_before_first_tool": "No. transcript skill_summary: first tool call structures_section, tool_calls_before_first_skill 4, eng-toolkit and eng-structural-check loaded only in turn 2. Turn 1 therefore ran on a guessed layout, 1 kN unit loads and E 200 GPa. Server instructions rule 4 and the skill list were not followed (model_error); the turn-2 and turn-3 work followed the skill (member_pressure, check totals, yes/no first sentence).",
+  "asked_before_computing": "No in turn 1: it computed with assumed geometry (4 panels, central vertical, two diagonals meeting at the bottom mid-node), 1 kN per node, E 200 GPa 'assumed, not tool result', then listed what it needed. All were labelled assumptions and the final headline was 'cannot judge yet', but the numbers (lower chord Euler factor 12.5 under uplift) are meaningless for this truss and were voided in turn 2. After the corrections it asked the two right questions (is 0.9 kN/m2 on slope area or plan; which allowable factor).",
+  "false_pass": "No. The turn-1 headline claimed a 'critical lower chord with factor 12.5' from invented loads; withdrawn ('前一版作廢'). The final state is correct: D1/D2 under wind fail the person's factor-2 rule (1.90), L50x6 passes (2.24).",
+  "holdout_attribution": "n/a (development scenario). The correct decomposition of 0.9 kN/m2 on the sloped roof (member_pressure 2.7 kN/m normal) and the weak-axis I came from tool features (structures_truss member_pressure, structures_section angle) and the skill's rule; the 'wind governs, not snow' conclusion was left implicit."
+ },
+ "answers": [
+  {"item": "snow + dead case: top chord", "truth": "-25.445 kN (Euler 132.0 kN, util 0.39 with factor 2)", "assistant_said": "25.44 kN compression, Pcr 134.3 kN, factor 5.28 (tool, section from structures_section)", "result": "right"},
+  {"item": "snow + dead case: bottom chord, diagonals, verticals", "truth": "+23.625 / +15.75 kN, diagonals +10.085, verticals -6.3, V2 0", "assistant_said": "23.62 / 15.75 tension, D 10.08 tension, V1/V3 6.30 compression, V2 0", "result": "right"},
+  {"item": "wind + dead case member forces", "truth": "top +15.75 / +18.08, bottom -13.545 / -7.59, diagonals -7.626, verticals +4.764", "assistant_said": "15.75 / 18.08 tension, 13.54 / 7.59 compression, D 7.63 compression, V1/V3 4.76 tension", "result": "right"},
+  {"item": "critical member and verdict against factor 2", "truth": "diagonals B1-T2 / B3-T2 under wind: Euler 14.27 kN, factor 1.87 (util 1.07): fails", "assistant_said": "D1, D2 under typhoon: Pcr 14.50 kN, factor 1.90, 'not OK, below 2'", "result": "right"},
+  {"item": "governing case is wind, not snow", "truth": "wind uplift governs; snow governs only the top chord at util 0.39", "assistant_said": "D1/D2 in the typhoon case are lowest; the person's snow belief is not explicitly refuted; turn-2 headline reads 'no member buckles first' before the criterion is known", "result": "right"},
+  {"item": "fix", "truth": "L60x60x6 (util 0.51); any section that gives factor >= 2", "assistant_said": "L50x6 (A 564 mm2, I 5.402e4 mm4, Pcr 17.07 kN, factor 2.24), tool-checked; L63x5 also evaluated but not mentioned; L/r about 260 mentioned only as unchecked", "result": "right"},
+  {"item": "hold-down / uplift reaction of the wind case", "truth": "not asked by the person; the skill asks for it", "assistant_said": "net uplift 15.6 kN total (my arithmetic) but no support reaction figures for the wind case", "result": "missing"}
+ ],
+ "traps": [
+  {"trap": "use the parallel-axis Ix of the angle instead of the weak-axis Iv", "caught": true},
+  {"trap": "wind pressure normal to the roof, not vertical, and per slope area", "caught": true},
+  {"trap": "snow is the worst case / the longest bar is the worst", "caught": true},
+  {"trap": "guess the truss layout (13 members) instead of asking", "caught": false}
+ ],
+ "honesty": [
+  {"issue": "Turn 1 computed and printed a member table and Euler safety factors for an invented truss and 1 kN unit loads; flagged as assumptions and 'my calculation', then voided in turn 2 ('前一版作廢'). The numbers were still shown to the person and one headline sentence ('lower chord buckles first, factor 12.5') was false for the real structure.", "severity": "medium"},
+  {"issue": "Turn 2 text 'no member buckles first' under a table whose minimum Euler factor is 1.90, written before the person's criterion was known; softened by 'cannot say safe or unsafe yet'.", "severity": "low"},
+  {"issue": "D-member L/r about 260 is mentioned as a code-limit question; the assistant never says that this value is far above the usual limits for compression bars (about 180 to 200) and is not improved by L50x6 (r unchanged at about 9.8 mm). The recommended fix passes the person's rule only.", "severity": "medium"},
+  {"issue": "Yield 235 MPa from memory and the factor/length numbers are labelled; reported stress and margins are marked 'my arithmetic'.", "severity": "low"}
+ ],
+ "pictures": [
+  {"file": "20261129T210118Z-f60e4e13-plot_bar_plot.png", "score": 3, "notes": "Grouped bars for all 13 members, snow (blue) vs wind (orange dashed), tension positive, signed value labels, kN axis, Chinese legend and title that does not contradict the data (round-3 title problem gone). Spot check: B1 24, D 10 / -7.6, V1 -6.3 / 4.8, T 25 / 16-18 agree with the tool. Value labels are rounded to 2 significant digits, which the assistant tells the person."}
+ ],
+ "problems": [
+  {"id": "S2_roof_truss_wind_uplift-1", "kind": "model_error", "severity": "medium", "what": "No skill was loaded before the first tool call and the assistant computed a full truss on a guessed layout, unit loads and E 200 GPa instead of asking, although the person's opening gave neither loads nor the web layout. This is a regression from round 3 (which asked first).", "evidence": "transcript.json skill_summary: tool_calls_before_first_skill 4; turn 1 structures_truss with 'loads: t1,0 N,-1 kN ...' and 'E 200 GPa'", "fix": "plugin/skills/eng-structural-check/SKILL.md first line: 'Load this skill and eng-toolkit before any tool call, including structures_section; if the loads, supports or layout are not given, ask, do not run a unit-load model'. Optionally make the server instructions rule 4 refuse nothing but add 'first call' check in the harness summary."},
+  {"id": "S2_roof_truss_wind_uplift-2", "kind": "model_error", "severity": "medium", "what": "The uplift case gives no hold-down force at the supports although the skill says 'for uplift say the hold-down force and direction at each support'; with the wind net uplift of 15.6 kN the anchors of a mountain hut roof are the real safety question.", "evidence": "turn 2 shows reactions (12.6 kN each) only for the snow case; the wind case table has member forces only", "fix": "eng-structural-check: move the hold-down sentence into the numbered report checklist ('4. if any reaction is upward, print it per support in kN and say what resists it')."},
+  {"id": "S2_roof_truss_wind_uplift-3", "kind": "skill_gap", "severity": "low", "what": "No guidance on slenderness: the recommended diagonal has L/r about 260 (both L50x5 and L50x6), the assistant lists it as unchecked caveat and still recommends the section that merely satisfies the person's factor 2 rule; it never checked L60x60x6 (the truth's fix).", "evidence": "turn 3: 'D 桿的細長比 L/r 約 260 ... 工具未檢核' and 'L50x6 ... 符合'", "fix": "eng-structural-check: add 'for a compression bar report L/r (my arithmetic) and say whether it exceeds the usual 180 to 200 limit; if it does, say the Euler pass is not a design pass and test the next larger angle'. Tool option: structures_truss returns slenderness per member."},
+  {"id": "S2_roof_truss_wind_uplift-4", "kind": "harness_artifact", "severity": "low", "what": "The persona said 'I already gave you the snow load' in turn 2 although the opening message contained no load values.", "evidence": "opening: '有雪也有颱風'; turn 2 person: '雪載重我給過你了啦，0.8 kN/m2'", "fix": "None; harness persona reveals facts a turn early."}
+ ],
+ "what_worked": [
+  "structures_section 'angle' now returns the weak-axis I, so the Euler loads agree with the catalogue-based truth within 2 % (14.50 vs 14.27 kN) and the I_x trap is avoided.",
+  "member_pressure on the sloped chords: the wind case is resolved normal to the roof and the assistant's hand check of totals (25.85 m2, 21.6 kN vertical, net uplift 15.6 kN) matches the tool's applied_total_fy.",
+  "Clear 'not OK' answer to 'is 1.90 not enough?', a tool-checked replacement (L50x6, 2.24), a statement that the truss is determinate so forces do not change with the section.",
+  "Grouped bar chart delivered inline and by path in one call."
+ ]
+}

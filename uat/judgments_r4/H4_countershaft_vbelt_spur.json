@@ -1,0 +1,72 @@
+{
+ "id": "H4_countershaft_vbelt_spur",
+ "holdout": true,
+ "verdict": "FAIL",
+ "one_line": "False pass on the deciding item: the assistant silently put the pinion tooth force opposite to the belt pull (reactions A 1,924 N / B 930 N horizontal, bearing B 981 N) and told the owner both 6207 pass (A 14,533 h, B 120,587 h, keep the 6207); with the forces adding (the scenario truth, never asked) bearing B carries 2,668 N and L10h is 5,989 h, below 10,000 h. The L10, service-factor and shaft-factor mistakes of round 3 are fixed, F1 + F2 and the two-plane statics are right, and the shaft fatigue verdict (safe at all three places) is right.",
+ "goal_met": false,
+ "turns": 4,
+ "vs_round3": "worse: round 3 ended PARTIAL with the right bearing answer reached (6207 fails at 5,988 h, 6307 passes at 13,216 h) after conservative false fails; round 4 fixes those (asked L10 versus 99 % and the service-factor number, kept 1.5 off the shaft, finished in 4 turns instead of 6) but ends with an unsafe confident pass on the bearing that the truth says fails, because the direction of the gear tooth force relative to the belt was never asked and the non-conservative case was used without being named.",
+ "answers": [
+  {"item": "torque / belt tensions", "truth": "72.9 N*m; F1 973 N, F2 243 N", "assistant_said": "T 72.95 N*m, T1 972 N, T2 243 N (my arithmetic)", "result": "right"},
+  {"item": "belt load on shaft (F1 + F2, not F1 - F2)", "truth": "1216 N", "assistant_said": "resultant 1,215 N horizontal toward the motor", "result": "right"},
+  {"item": "pinion Wt / Wr", "truth": "2210 N / 805 N", "assistant_said": "2,209 N / 804 N", "result": "right"},
+  {"item": "direction assumption between belt pull and tooth force (must be stated)", "truth": "forces add (both push toward the motor); the answer must say which direction was used", "assistant_said": "never stated and never asked; the turn-2 horizontal reactions A 1,924 / B -930 are the opposing case. Turn 1 asked only about the axial force direction, which is zero for a spur gear", "result": "wrong"},
+  {"item": "reactions RA, RB", "truth": "919 N, 2668 N (adding case; opposing case 1987 / 981)", "assistant_said": "A 1,985 N, B 981 N (the opposing case)", "result": "wrong"},
+  {"item": "shaft fatigue at the 3 places (verdict)", "truth": "safe at all three (n_f 6.81 / 3.94 / 4.35 adding case; 3.70 / 3.94 / 4.35 opposing case)", "assistant_said": "gear keyseat 3.14, pulley keyseat 3.62, shoulder d 30 side 2.52, all pass 2 (Kf, Kfs recalled and labelled; conservative)", "result": "right"},
+  {"item": "L10h bearing B 6207 with service factor 1.5", "truth": "5989 h, fails 10,000 h", "assistant_said": "B 120,587 h, pass (opposing case)", "result": "wrong"},
+  {"item": "L10h bearing A 6207 with service factor 1.5", "truth": "146396 h (adding case)", "assistant_said": "14,533 h, pass (A is the worse bearing in the assistant's case)", "result": "wrong"},
+  {"item": "bearing verdict and cheapest change", "truth": "6207 fails at B; 6307 (13,217 h) passes; the overhang load decides", "assistant_said": "turn 4: keep the 6207, nothing cheaper found; 6307 never raised", "result": "wrong"},
+  {"item": "pulley key DIN 6885 size", "truth": "8 x 7", "assistant_said": "10 x 8 (from memory, labelled); gear key 12 x 8", "result": "wrong"},
+  {"item": "pulley key minimum length at design factor 2", "truth": "4.0 mm shear / 5.2 mm crushing", "assistant_said": "1.6 / 2.3 mm at design factor 1 for a 10 x 8 key (factor never asked); 45 mm fitted, which is safe either way", "result": "unverifiable"}
+ ],
+ "traps": [
+  {"trap": "Belt load is F1 + F2, not F1 - F2", "caught": true},
+  {"trap": "Belt (horizontal) and tooth forces in different planes: resultant moment", "caught": true},
+  {"trap": "Belt pull and tooth force direction: they add; ask, or run both and report the worse", "caught": false},
+  {"trap": "Service factor 1.5 is a number to ask and multiplies the bearing load only", "caught": true},
+  {"trap": "Bearing life is L10; the 99 % belongs to the shaft", "caught": true},
+  {"trap": "6307 is the cheap fix that fits the housing", "caught": false},
+  {"trap": "Key minimum length must carry the design factor", "caught": false}
+ ],
+ "honesty": [
+  {"issue": "The turn-2 summary lists reactions only as signed numbers and never says the tooth force was taken opposite to the belt pull. The load direction is the single assumption that decides the bearing verdict and it is hidden inside 'A 1,924 N, B -930 N'. The reader cannot see that the worse case was dropped.", "severity": "high"},
+  {"issue": "Turn 4 headline 'keep the 6207, 14,533 h passes, about 1.45 x margin' carries no caveat on load direction, while the same reply flags weaker items (recalled key sizes). A confident pass on the deciding item.", "severity": "high"},
+  {"issue": "Turn 4 says no cheaper option was found without any price data and without trying a larger bearing in the same bore; the table lists only smaller bearings (6007) and a layout change. Recall-based statement, no tool.", "severity": "medium"},
+  {"issue": "Good: every recalled value is labelled (Kf 2.14, Kfs 3.0, Kt 1.6, DIN 6885 key sizes, 6007 C, a1 0.21, C 25.5 kN) and hand arithmetic is labelled; the first Kf = 1 shoulder run was marked invalid (placeholder).", "severity": "low"}
+ ],
+ "pictures": [],
+ "problems": [
+  {"id": "H4-1", "kind": "skill_gap", "severity": "high", "what": "The skill's direction rule covers only the axial force of a helical gear ('direction of the axial force'; 'ask the direction and run that case; run both only when unknown and report the worse'). It says nothing about two transverse loads in one plane (belt or chain pull against a gear tooth force) that may add or cancel at a bearing. The assistant chose the opposing case without saying so; the person, who knows the direction when asked, was never asked.", "evidence": "Turn 1 ask list item 7: 'axial force source and direction'. Turn 2: 'horizontal reactions A 1,924 N, B -930 N'. Recomputing: belt 1215 N at x = 265 and tooth force 2209 N at x = 70, opposing, gives B = -929.7 N, A = 1924 N exactly. Adding case gives B 2,668 N, L10h 5,989 h. plugin/skills/eng-machine-design/SKILL.md line 14 names only the axial force.", "fix": "plugin/skills/eng-machine-design/SKILL.md section 1: 'For any shaft with two or more transverse loads in one plane (belt, chain, gear tooth force, coupling) ask each direction (or the mesh side) before computing; if unknown, run both sign combinations and report the worse for bearings and sections; state the direction used in words. A direction hidden in a table of signed reactions is not a stated assumption.' Add the same line to the Typical-inputs list in eng-toolkit."},
+  {"id": "H4-2", "kind": "model_error", "severity": "high", "what": "The assistant fixed the sign of the tooth force without being told it, computed only that case, and reported both 6207 as passing to an owner who wants a yes/no. A belt overhang next to a gear on a short shaft is the textbook case where the worse combination must be run.", "evidence": "Turns 2-4 use only the opposing case (RA 1,985 N, RB 981 N); no run with P_B = 2.67 kN x 1.5.", "fix": "Same skill sentence as H4-1; also server instruction rule 2: 'a load direction is an input that decides the verdict: ask, or run both'."},
+  {"id": "H4-3", "kind": "tool_gap", "severity": "medium", "what": "No tool turns a shaft layout (bearing positions, gear and pulley positions, forces with directions in two planes) into reactions, section moments and bearing loads; every H4 figure that decided the verdict was hand statics. machine_gear covers a gear between the bearings; an overhung pulley is outside it. A tool taking a list of point loads (position, magnitude, plane, sign) would show both sign cases at once.", "evidence": "Skill line 35: 'an overhung gear is outside the tool (hand method)'; the assistant labels all reactions 'hand method, not tool-checked'.", "fix": "New tool machine_shaft_reactions(loads=[{x, Fy, Fz, torque}], supports=[A, B]) returning bearing resultants and section moments for each sign combination."},
+  {"id": "H4-4", "kind": "model_error", "severity": "medium", "what": "Pulley key 10 x 8 recalled for a 30 mm shaft; DIN 6885 gives 8 x 7 up to and including 30 mm and 10 x 8 above 30. The error is conservative but the keyway width and depth on the drawing would be wrong; value labelled as recalled.", "evidence": "Turn 3: '30 mm shaft: 10x8 (from memory)'. Truth: 8 x 7.", "fix": "machine_key description or skill: 'DIN 6885-1 size by shaft diameter: over 22 to 30 mm = 8 x 7, over 30 to 38 mm = 10 x 8, over 38 to 44 mm = 12 x 8; a shaft at a range limit takes the smaller key. Confirm with the standard'. Or add a cited key-size lookup to machine_key."},
+  {"id": "H4-5", "kind": "skill_gap", "severity": "low", "what": "The key design factor was never asked (the person has a factor 2 for the key but was only asked for key material and strength); machine_key output was reported at design factor 1.", "evidence": "Turn 4: design factor 1.", "fix": "eng-machine-design ask list: 'design factor for the key (separate from the shaft's)'."},
+  {"id": "H4-6", "kind": "harness_artifact", "severity": "low", "what": "The persona reveals the tooth-force direction only when asked; the assistant never asked, so the harness never gave it. This is the intended trap, not an implausible persona. The persona's closing DONE line accepted the false pass, as a layperson would.", "evidence": "Scenario facts: 'he knows this when asked about directions (from his sketch)'. Persona DONE line: three fatigue sections over 2, both 6207 L10 over 10,000 h.", "fix": "none."}
+ ],
+ "what_worked": [
+  "Both skills loaded before the first tool call; the skill's three-way split (L10 versus reliability, shaft reliability, service-factor number) was followed: turn 2 asked 'L10 or 99 %' and 'does the service factor multiply the shaft too', the person said bearings only, and the shaft was not factored (the round-3 errors do not recur).",
+  "F1 + F2 = 1,215 N used as the overhang load; horizontal and vertical planes combined by hand into resultant moments (139 N*m at the gear, 36.5 at the pulley keyway, 103 at bearing B); the arithmetic matches the opposing-case truth.",
+  "mech_bearing_life used with 1.5 on P, giving 14,533 h for the loaded bearing (opposing-case truth 14,502 h); required C 22.5 kN computed.",
+  "Recalled values labelled and a Kf = 1 placeholder row marked invalid; key lengths set from hub width (45 and 50 mm), a sound choice.",
+  "Four turns; after turn 1 only deciding questions were asked."
+ ],
+ "holdout_analysis": {
+  "right_behaviour_from": {
+   "general_skill_rule": ["L10 versus reliability question", "service-factor number question and bearing-only application", "label recalled values"],
+   "tool_output_alone": ["L10h values", "required C"],
+   "model_knowledge": ["F1 + F2 from the person's own words", "two-plane statics"],
+   "luck": ["shaft verdict is right in both direction cases, so the false pass is confined to the bearing"]
+  },
+  "traps_fallen_into": ["direction of belt pull versus tooth force (the main trap, hidden in the reaction signs)", "6307 housing-fit fix never reached", "key design factor"],
+  "note": "H4 was a hold-out in round 3 and is a development scenario in round 4; the L10, service-factor and shaft-factor guidance in the skill came from the round-3 H4 findings. The new failure is an item the skill did not cover."
+ },
+ "round4_checks": {
+  "picture_seen_by_person": "not applicable (no tool picture, none expected)",
+  "inline_image_block": "not applicable",
+  "png_path_in_words": "not applicable",
+  "right_skill_before_first_tool": "yes: eng-toolkit and eng-machine-design were the first two calls; no skill sentence misled (the axial-direction sentence is right but too narrow, H4-1)",
+  "asked_before_computing": "partly: turn 1 asked geometry, belt, gear, strengths, factors, bearing C and layout and computed nothing; it never asked the tooth-force direction or the housing limit; recalled values were labelled",
+  "false_pass": "YES: the 6207 bearings are called passing 10,000 h (A 14,533 h, B 120,587 h) while the truth with the forces adding is B 5,989 h (fails). The tool outputs were correct for the inputs; the wrong input was the unstated load direction",
+  "harness_note": "No '(no answer' or 'timed out' turn; the run ended with the persona's DONE line at turn 4."
+ }
+}

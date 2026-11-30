@@ -15,6 +15,7 @@ from pydantic import Field
 from eng_toolkit import __version__
 from eng_toolkit.contract import ToolResult
 from eng_toolkit.domains.pcb import compute
+from eng_toolkit.inline_image import INLINE_IMAGE_DESCRIPTION
 from eng_toolkit.runner import run_tool
 
 ENGINE_INFO = "eng_toolkit.pcb.info"
@@ -48,37 +49,35 @@ INFO_DESCRIPTION = (
 )
 
 DRC_DESCRIPTION = (
-    "Run KiCad's design rule check (kicad-cli pcb drc, user-installed) on a copy of a .kicad_pcb. Values: error_count, warning_count, "
-    "unconnected_count, violation_count. data.violations lists them by type and severity (type is a KiCad key such as clearance, "
-    "track_width, invalid_outline, via_dangling) with the description and the position in mm of each item involved; data.unconnected "
-    "lists missing connections; data.rule_set says which rules were used: KiCad's built-in defaults, or an allow-listed copy of the "
-    "numbers in the <name>.kicad_pro and the <name>.kicad_dru next to the board (use_project_files=false ignores them), plus the "
-    "min_clearance / min_track_width you pass (e.g. '0.15 mm'). A board with no Edge.Cuts outline always gets one invalid_outline error. "
-    "The raw KiCad report is an artifact. Footprint libraries are not visible to the run, so lib_footprint_issues warnings can appear: they are split "
-    "out in data.violations.library_warnings (and values.library_warning_count) from the findings about the board. kicad-cli stops listing a kind of violation at "
-    "499 (clearance) or 199 (track_width and others): a count equal to that is a lower bound, flagged in data.violations.at_kicad_limit and a warning. "
-    "Refuses non-KiCad files, absurd coordinates and deep nesting before KiCad starts; needs kicad-cli."
+    "Run KiCad's design rule check (kicad-cli pcb drc, user-installed) on a copy of a .kicad_pcb. Values: error_count, "
+    'blocking_error_count (errors that are not library findings), warning_count, unconnected_count (missing connections, NOT in '
+    'error_count), violation_count. data.violations lists them by type and severity '
+    'with positions in mm; data.unconnected lists missing connections; data.rule_set says which rules ran (KiCad defaults, or the '
+    '<name>.kicad_pro and <name>.kicad_dru next to the board; use_project_files=false ignores them) plus the min_clearance / '
+    'min_track_width you pass. Library warnings (library not visible) are split out in '
+    'data.violations.library_warnings. kicad-cli stops listing at 499 (clearance) or 199 (others): a count equal to that is a '
+    "lower bound (data.violations.at_kicad_limit). clearance_check (e.g. '0.2 mm') runs a second check with only that clearance "
+    'rule: data.clearance_check has the violation count and smallest gap. Needs kicad-cli.'
 )
 
 ERC_DESCRIPTION = (
     "Run KiCad's electrical rules check (kicad-cli sch erc, user-installed) on a copy of one .kicad_sch file. Values: error_count, "
-    "warning_count, violation_count. data.violations lists them by type (pin_not_connected, pin_to_pin, lib_symbol_issues ...) and "
-    "severity with the description and position in mm of each item; data.rule_set says which rules were used (KiCad's defaults, or the "
-    "allow-listed severities and pin map from the <name>.kicad_pro next to the file; use_project_files=false ignores it). Only the one "
-    "file is checked: sub-sheets in other files are not copied. Symbol libraries are not visible, so lib_symbol_issues warnings appear "
-    "for library symbols (the copy embedded in the file is used); they are split out in data.violations.library_warnings from the real findings. "
-    "Raw report is an artifact. Needs kicad-cli."
+    'blocking_error_count (errors that are not library findings), warning_count, violation_count. data.violations lists them by '
+    'type (pin_not_connected, pin_to_pin, power_pin_not_driven ...) and severity with the position in mm; data.rule_set says which '
+    'rules ran (KiCad defaults, or the allow-listed settings of the <name>.kicad_pro next to the file; use_project_files=false '
+    'ignores it). Only the one file is checked: sub-sheets in other files are not copied. Library symbols are not visible, so '
+    'lib_symbol_issues warnings appear; they are split out in data.violations.library_warnings. Raw report is an artifact. Needs '
+    'kicad-cli.'
 )
 
 EXPORT_DESCRIPTION = (
-    "Export from a copy of a .kicad_pcb with kicad-cli (user-installed). export is one of 'gerbers' (one file per layer, the job file "
-    "and the Excellon drill file, all named after the board, plus <board>-gerbers.zip holding all of them: one upload for a fabricator), "
-    "'drill' (Excellon, mm), 'pos' (CSV of footprint positions, mm, y pointing UP, both sides), 'pdf' or 'svg' (the board fills the page: "
-    "svg is cropped to the board outline, pdf autoscaled; the chosen layers on top of each other, or one file per layer with "
-    "per_layer=true, Edge.Cuts on each). layers is a comma-separated list of the board's layer names, e.g. 'F.Cu,Edge.Cuts' (names are "
-    "checked against the board's own layer table; empty = all copper layers and Edge.Cuts, or for gerbers every copper, mask, silk, paste "
-    "and Edge.Cuts layer). Returns file_count, and data.files with name, bytes and sha256 of every file; the files are artifacts. "
-    "No 3D, STEP, VRML or PNG export, and nothing is edited. Needs kicad-cli."
+    "Export from a copy of a .kicad_pcb with kicad-cli (user-installed). export: 'gerbers' (layer files, job file and Excellon "
+    "drill, named after the board, plus <board>-gerbers.zip: one upload for a fabricator), 'drill' (Excellon, mm), 'pos' (CSV, mm, "
+    "y UP), 'pdf' or 'svg' (board fills the page; per_layer=true: one file per layer), or 'png': a picture of the board cropped to "
+    'its outline, 1600 px wide, data.png_path, also returned as an image in the reply (inline_image). png needs the png extra: '
+    "without it the PDF comes back with a warning. layers: comma-separated names from the board's layer table (default: copper and "
+    'Edge.Cuts; png: F.Cu,B.Cu,F.Silkscreen,Edge.Cuts). Returns file_count and data.files (name, bytes, sha256). No 3D or STEP '
+    'export; nothing is edited. Needs kicad-cli.'
 )
 
 
@@ -107,6 +106,7 @@ def drc(
     min_track_width: Annotated[str, Field(description="Optional minimum track width with unit, 0 to 100 mm, e.g. '0.15 mm'; empty = the rule set's own")] = "",
     refill_zones: Annotated[bool, Field(description="True: refill zones before checking (slower); false: use the fills stored in the file")] = False,
     max_violations: Annotated[int, Field(description="How many violations to list (0 to 1000); counts by type are complete up to kicad-cli's own limit (499 clearance, 199 others)")] = 100,
+    clearance_check: Annotated[str, Field(description="Optional clearance with unit, 0 to 100 mm, e.g. '0.2 mm': a second run counts the copper gaps below it (data.clearance_check); empty = none")] = "",
 ) -> ToolResult:
     inputs = {
         "board_path": board_path,
@@ -115,6 +115,7 @@ def drc(
         "min_track_width": min_track_width,
         "refill_zones": refill_zones,
         "max_violations": max_violations,
+        "clearance_check": clearance_check,
     }
     return run_tool(
         tool_name="pcb_drc",
@@ -129,6 +130,7 @@ def drc(
             min_track_width=min_track_width,
             refill_zones=refill_zones,
             max_violations=max_violations,
+            clearance_check=clearance_check,
         ),
         standing_warnings=STANDING,
     )
@@ -154,9 +156,10 @@ def erc(
 @server.tool(name="export", description=EXPORT_DESCRIPTION)
 def export(
     board_path: Annotated[str, Field(description="Path to a .kicad_pcb file, at most 50 MB")],
-    export: Annotated[str, Field(description="'gerbers', 'drill', 'pos', 'pdf' or 'svg'")],
-    layers: Annotated[str, Field(description="Comma-separated layer names of this board for gerbers, pdf and svg, e.g. 'F.Cu,B.Cu,Edge.Cuts'; empty = default set")] = "",
+    export: Annotated[str, Field(description="'gerbers', 'drill', 'pos', 'pdf', 'svg' or 'png' (a picture of the board)")],
+    layers: Annotated[str, Field(description="Comma-separated layer names of this board for gerbers, pdf, svg and png, e.g. 'F.Cu,B.Cu,Edge.Cuts'; empty = default set")] = "",
     per_layer: Annotated[bool, Field(description="pdf and svg: one file per layer (Edge.Cuts drawn on each) instead of all layers overlaid on one page")] = False,
+    inline_image: Annotated[bool, Field(description=INLINE_IMAGE_DESCRIPTION)] = True,
 ) -> ToolResult:
     inputs = {"board_path": board_path, "export": export, "layers": layers, "per_layer": per_layer}
     return run_tool(
@@ -166,6 +169,7 @@ def export(
         inputs=inputs,
         compute=lambda job: compute.export(job, board_path=board_path, export=export, layers=layers, per_layer=per_layer),
         standing_warnings=("Exported files are unreviewed: a fabricator's own checks and a qualified engineer must review them before anything is ordered.",),
+        engines=("pypdfium2",) if isinstance(export, str) and export.strip().lower() == "png" else (),
     )
 
 

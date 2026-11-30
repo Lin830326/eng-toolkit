@@ -1,6 +1,6 @@
 ---
 name: eng-structural-check
-description: Use FIRST for "is this beam, truss, frame, column, pipe or plate strong enough", deflection, buckling, natural frequency, member forces under snow or wind (structures_*, structures3d_*, mech_beam_bending). Model choice, loads on slopes, supports, hand checks.
+description: Use FIRST for "is this beam, truss, frame, column, pipe or plate strong enough", deflection, buckling, natural frequency, member forces under snow or wind (structures_*, structures3d_*, mech_beam_bending), stress in a FEM part. Model choice, loads on slopes, supports, hand checks.
 ---
 
 # Structural check workflow (eng-toolkit)
@@ -9,7 +9,9 @@ Load `eng-toolkit` too. Unreviewed: linear elastic, small displacement, no P-del
 
 ## 1. Pin down the problem (ask if it changes the answer)
 
-Geometry, material (E, nu, yield or allowable stress, density for vibration), supports (fixed / pinned / roller / spring), loads (type, size, direction, where), and the **criterion** the user cares about: allowable stress or safety factor, deflection limit (never assume L/360 or a code limit), buckling load factor, or a frequency to avoid. **If the member layout, the load values or the criterion are missing, ask before the first calculation** (only what cannot be inferred; restate the model and run it); never add code load factors. **For a compression bar ask which safety factor against Euler the person applies before printing a utilisation** (`N / (Pcr / SF)`); if unknown, give `N / Pcr` and the factor, with no pass or fail word. The same for any allowable.
+Geometry, material (E, nu, yield or allowable, density for vibration), supports, loads (type, size, direction, where), and the **criterion**: allowable stress or safety factor, deflection limit (never assume L/360 or a code limit), buckling load factor, or a frequency to avoid. **If the member layout, the load values, the material or the criterion are missing, ask before the first calculation**; never add code load factors; no first pass with handbook values (a recalled E is labelled "from memory, not a tool result"). **For a compression bar ask which safety factor against Euler the person applies before printing a utilisation** (`N / (Pcr / SF)`); if unknown, give `N / Pcr` and the factor, with no pass or fail word.
+
+**When the person's description of a load conflicts with the physics** (wind or snow on a sloped roof "acts vertically"), say so, show the reactions of both versions (vertical only, normal to the surface) and ask which is meant. Never follow it silently; never report a pass from the vertical version. A load hanging from the top of a column that stands on its base is compression.
 
 ## 2. Choose the model
 
@@ -23,36 +25,33 @@ Geometry, material (E, nu, yield or allowable stress, density for vibration), su
 | Stress state, principal stresses, von Mises | `structures_stress` |
 | Slender compression member | `structures_column` (Euler / Johnson / secant); frames: `structures3d_buckling` |
 | Natural frequencies | `structures_modal` (2D) or `structures3d_modal`; both need `density` or `mass_per_length` |
-| Plate pressure, buckling, frequency | `structures3d_plate`, `structures3d_plate_stability` |
-| Beam on elastic foundation | `structures3d_foundation` |
+| Plates; beam on elastic foundation | `structures3d_plate`, `structures3d_plate_stability`; `structures3d_foundation` |
+| Stress or deflection in a solid part, with a picture | `fem_static`, `fem_view`: load `eng-3d-view` first (Z up, convergence, hand-over) |
 | Shafts, gears, welds, vessels, belts, keys | `machine_*` tools |
 
 ## 3. Build the inputs carefully
 
-- **Section first.** From dimensions, call `structures_section` and read `area`, `Ix`, `Sx_top`/`Sx_bottom`; results are SI. There is **no catalogue** (IPE, HEA, angles): a rolled I built from dimensions has no root radius (160 x 160 x 8 x 13 mm: Ix 2414 vs about 2492 cm4 in the catalogue, from memory). Ask for the catalogue A, I, W, or label it idealised. **Single angle or unequal section as a strut: buckling is about the weak principal axis**: draw the outline as a `polygon`, take `principal_I2` (the minimum) and `r_min = sqrt(I2/A)`, never Ix.
+- **Section first.** From dimensions, call `structures_section`: `area`, `Ix`, `Sx_top`/`Sx_bottom`, SI. There is **no catalogue** (IPE, HEA, HEB): a rolled I from dimensions has no root radius (a few percent too flexible); ask for the catalogue A, I, W or label it idealised. **Angle**: `shape=angle` (`width`, `height`, `thickness`, optional `root_radius`, `toe_radius`) gives `principal_I2`; a single-angle strut buckles about it (`r_min = sqrt(I2/A)`), never about Ix.
 - **Records** (a refused record is quoted back with its grammar and an example; copy it):
-  - `structures_frame`: nodes `id,x,y`; members `id,i,j,E,A,I[,release]` (release `none|start|end|both` = pin); supports `node,fixed|pinned|roller_x|roller_y|spring` (`roller_x` restrains x only: it slides in y; `roller_y` restrains y only; spring `c,spring,1e6 N/m,0 N/m,0 N*m/rad` = kx, ky, krot); nodal loads `node,Fx,Fy,Mz`; member loads `member,uniform,local|global,qx,qy` or `member,point,local|global,x,Px,Py`.
-  - `structures_truss`: nodes `id,x,y[,z]` (`dimension=3` for 3D); members `id,i,j,E,A[,I]`; supports `node,xy` (letters of the fixed directions).
-  - `structures3d_*`: nodes `id,x,y,z`; members `id,i,j,E,G,A,Iy,Iz,J`. `Iz` governs displacement along local y, `Iy` along local z: give `orientations` (`e,vector,0,0,1` or `e,roll,30 deg`) whenever the weak/strong axis matters.
-- **Signs**: global x right, y up, counterclockwise moments positive, so a downward load has a **negative** `Fy`/`qy`. Tension is positive.
-- **Pressure normal to a sloped surface** (wind, snow-on-slope): resolve it at every joint into **both Fx and Fy** (F = p x tributary length x bay spacing; Fx = F sin(slope), Fy = F cos(slope), signs per side). The horizontal parts cancel in the global sum but not in the member forces: dropping them changes diagonal forces enough to flip fail to pass. **Load the eave and support joints too (half a panel)**: the vertical part goes into the support, the horizontal part at a roller joint loads the bottom chord. `structures_truss` returns `data.applied_total_fx/fy` and `loaded_nodes` (`load_check`): compare them with your hand total of applied loads, a missed eave joint shows as a difference (reactions always balance what was applied, so they cannot show a missing load). Say how many totals you checked.
+  - `structures_frame`: nodes `id,x,y`; members `id,i,j,E,A,I[,release]` (`none|start|end|both` = pin); supports `node,fixed|pinned|roller_x|roller_y|spring` (`roller_x` restrains x only; `c,spring,kx,ky,krot`); loads `node,Fx,Fy,Mz`; member loads `member,uniform,local|global,qx,qy` or `member,point,local|global,x,Px,Py`.
+  - `structures_truss`: nodes `id,x,y[,z]` (`dimension=3`); members `id,i,j,E,A[,I]`; supports `node,xy`; `member_pressure` (2D) `member,value,normal|vertical|horizontal,+|-`.
+  - `structures3d_*`: members `id,i,j,E,G,A,Iy,Iz,J`; `Iz` governs displacement along local y, `Iy` along local z: give `orientations` (`e,vector,0,0,1`) for the weak axis.
+- **Signs**: x right, y up, counterclockwise moments positive, so a downward load has a **negative** `Fy`/`qy`. Tension is positive.
+- **Pressure normal to a sloped surface** (wind, snow-on-slope): both Fx and Fy at every joint (F = p x tributary length x bay spacing; Fx = F sin(slope), Fy = F cos(slope)), or `member_pressure` (`ab,3 kN/m,normal,-`: value = p x spacing per member length; `-` presses onto a roof rising to the right). Dropping the horizontal parts can flip fail to pass. **Load the eave and support joints too (half a panel).** Compare `data.applied_total_fx/fy` and `loaded_nodes` with your hand totals (reactions cannot show a missing load). A "No horizontal load" warning means Fx is missing or the load is truly vertical: ask.
 - Self-weight is never included: add it as a member load unless the person says it is included.
-- Name members by their end coordinates, never by internal node ids. A rigid lateral support is `pinned` (or `roller_x`), not clamped.
+- Name members by end coordinates, not node ids. A rigid lateral support is `pinned` (or `roller_x`), not clamped.
 
 ## 4. Run, then verify
 
-1. Read `warnings`, `data.stability` / `data.conditioning`, and the equilibrium residual (about 1e-9 of the loads).
-2. **Hand check** one number (label it): `P L^3/(3 E I)`, `5 w L^4/(384 E I)`, `w L^2/8`, `P L/(E A)`, `M c / I`. A mismatch above ~1 % means wrong input (units, sign, axis).
-3. **Convergence** for modal and buckling: rerun with larger `elements_per_member` (4 -> 10); a change above ~1 % means not converged.
-4. Refusals (`ill-conditioned`, `mechanism`, `no compressive force`, `out of range`, `t/a < 0.1`) are results: say what restraint or input is missing, fix the model.
-5. `end_forces` are member-end forces in local axes; the station CSV holds N, V, M, deflection. **`structures_frame` gives the largest deflection as `values.max_member_deflection`** with member, position and signed value in `data.max_member_deflection_location`: quote it, not `maximum_nodal_displacement` (7.46 vs 6.56 mm for 15 kN at 1.5 m on a 5 m span, E 210 GPa, I 2e7 mm4; a warning says so).
-6. `structures_modal`: every returned frequency is in `values` (`frequency_mode_<k>`; `first_frequency` is only the first), with effective mass fractions in `data.modes` and the shapes in `mode_shapes.csv`.
-7. A secant (eccentric column) load is a first-yield load: answer in the person's criterion first and add the secant check as one extra line.
+1. Read `warnings`, `data.stability`, `data.conditioning` and the equilibrium residual (about 1e-9 of the loads).
+2. **Hand check** one number (label it): `P L^3/(3 E I)`, `5 w L^4/(384 E I)`, `w L^2/8`, `P L/(E A)`, `M c / I`. A mismatch above ~1 % means wrong input (units, sign, axis); above 20 %, recheck the lever arm before showing it.
+3. **Convergence** for modal and buckling: rerun with larger `elements_per_member` (4 -> 10); a change above ~1 % means not converged. A stress in a solid: `fem_static` with `probe='point(x mm, y mm, z mm)'` at two element sizes (supports and sharp corners never converge).
+4. Refusals (`ill-conditioned`, `mechanism`, `out of range`, `t/a < 0.1`) are results: say what is missing, fix the model.
+5. Quote `structures_frame`'s `values.max_member_deflection`, not `maximum_nodal_displacement`. `structures_modal` returns every frequency in `values` (`frequency_mode_<k>`; `first_frequency` is only the first), effective masses in `data.modes`.
+6. A secant (eccentric column) load is a first-yield load: criterion first, secant as one extra line.
 
-## 5. Evaluate against the criterion
+## 5. Evaluate and report
 
-`sigma = M / S` (plus `N / A`; `structures_stress` for combined states); utilization = demand / allowable; safety factor against yield = `Sy / sigma_vm`; buckling load factor `lambda < 1` means buckling before the applied load; resonance margin only against frequencies the user supplies.
+`sigma = M / S + N / A` (`structures_stress` for combined states); utilization = demand / allowable; safety factor against yield `Sy / sigma_vm`; buckling load factor `lambda < 1` buckles first; resonance only against frequencies the user supplies.
 
-## 6. Report
-
-Report as in `eng-toolkit`: model, supports, loads, signs; hand check, convergence, warnings; limits (unreviewed, linear, no code check). Station CSVs are N, N*m, m: for kN*m and mm charts pass rescaled inline series; the plot tool writes the PNG by default, give `data.png_path` (eng-plot-results); draw a deflection limit as `hlines`. If the person cannot see the picture, give the station table. Say so when the margin is thin (utilization above ~0.8) or the model idealizes something that matters.
+Answer a yes/no question in the first sentence, ("is wind worse than snow": yes or no first). Report as in `eng-toolkit`: model, supports, loads, signs; hand check, convergence, warnings; limits. Give the reactions of the governing case; for uplift say the hold-down force and direction at each support. Recommend a changed section only after the tool re-ran it; otherwise say untested. A factor within 5 % of the required one is marginal: list the assumptions. Station CSVs are N, N*m, m: chart kN*m and mm with `y_factor=1e-3`, `x_factor=1000` on the CSV (never retype it), unit in the title; give `data.png_path` (eng-plot-results); a chart title says what the numbers show (largest force), not the design conclusion; draw a deflection limit as `hlines`. Say so when utilization is above ~0.8.

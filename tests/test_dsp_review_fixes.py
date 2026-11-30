@@ -24,15 +24,15 @@ def test_01_fir_specification_is_sized_for_the_passband_ripple_too():
     a_db = -20 * math.log10(delta_p)
     assert a_db == pytest.approx(98.777, abs=1e-3)
     r = ok(filter_design, family="fir_kaiser", response="lowpass", sample_rate="2 Hz", passband_edge=".4 Hz", stopband_edge=".6 Hz", passband_ripple_db=0.0001, stopband_attenuation_db=40.0, points=16)
-    assert r.data["num_taps"] == 65 and r.data["beta"] == pytest.approx(0.1102 * (a_db - 8.7), abs=1e-9)
-    assert r.data["measurement"]["passband_max_deviation_db"] < 0.00012   # 0.0001 asked; Kaiser's formula is a fit (measured 0.000109), not 0.017 as before
-    assert r.data["measurement"]["passband_ripple_peak_to_peak_db"] < 0.00025
+    assert r.data["design_iteration"]["taps_from_formula"] == 65 and r.data["beta"] == pytest.approx(0.1102 * (a_db - 8.7), abs=1e-9)
+    # round 4 (F4-11): the formula's 65 taps measured 0.000109 dB of deviation, above the 0.0001 dB asked for; the taps are now stepped up until the measurement passes
+    assert r.data["num_taps"] > 65 and r.data["design_iteration"]["reached"] is True
+    assert r.data["measurement"]["passband_max_deviation_db"] <= 0.0001 * (1 + 1e-6)
     assert any("tighter than the stopband" in w for w in r.warnings)
-    # the formula is a fit: when the measurement still misses, the tool says so instead of claiming success
-    assert r.data["meets_specification"] is False and any("exceeds the 0.0001 dB asked for" in w for w in r.warnings)
+    assert r.data["meets_specification"] is True and not any("exceeds the 0.0001 dB asked for" in w for w in r.warnings)
     # a looser ripple leaves the stopband in charge: textbook 60 dB example unchanged
     r = ok(filter_design, family="fir_kaiser", response="lowpass", sample_rate="2 Hz", passband_edge=".4 Hz", stopband_edge=".6 Hz", passband_ripple_db=1.0, stopband_attenuation_db=60.0, points=16)
-    assert r.data["num_taps"] == 38 and r.data["meets_specification"] is True
+    assert r.data["design_iteration"]["taps_from_formula"] == 38 and r.data["num_taps"] == 38 and r.data["meets_specification"] is True
 
 
 def test_02_group_delay_does_not_confuse_a_small_gain_with_a_zero():

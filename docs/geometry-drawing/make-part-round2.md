@@ -108,6 +108,31 @@ The tool description is generated from `OPS`; it is what a small model reads. It
 
 The `or` syntax adds 82 characters, bringing the description to 5190, below the unchanged 5200 limit. `tests/eval_data/tool_as_seen.json` is regenerated from the gateway with `tests/eval_data/run_round2.py seen`; the round 1 description and all pinned model-written specs remain unchanged.
 
+## Round 4: concentric via arcs, a picture, Z up (judge items C4-3, S3-1, M1-5)
+
+The tool description is frozen (`tests/test_make_part_eval_specs.py` pins `MAKE_PART_DESCRIPTION` to what the small model saw), so nothing below
+changes it: the advice lives in the parameter descriptions and in the warnings of the result. Regression tests: `tests/test_geometry_r4.py`.
+
+* **Concentric via arcs.** An arc through a `via` point is the exact circle through its three points, but a via written to 3 or 4 decimals is not on
+  the circle that was meant: the inner and outer arcs of a bend (`"via": ["3.879 mm", "3.879 mm"]` and `["1.757 mm", "1.757 mm"]` for R3 and R6 about
+  (6, 6)) have centres 3.3e-3 mm apart, so the bend is not a constant-thickness wall and `geometry_check_dfm` can only pair it with its relaxed
+  tolerance (`sheet.bend_tolerance`, warn). At build time (`part.snap_concentric_arcs`, before the extrusion or revolution) arcs of one outline whose
+  centres are closer than 0.05 mm (`SNAP_CENTRE_MM`) are moved to one centre, that of an arc given by `radius` if there is one, else of the larger arc
+  (a rounded via moves a large circle least). A moved arc keeps its end points, so its new centre must lie on the bisector of its chord, which is
+  the case when the arcs are concentric by design; the new via lies on the new circle in the direction of the old one. Each snap adds the warning
+  "feature 1 'bracket': arc centres snapped by 0.00328 mm (outline segments 7 and 3, radius 3.00109 to 2.99877 mm): arcs through via points of rounded
+  coordinates are not concentric; prefer radius + turn for bends". When the bisector misses the other centre (the end points say the arcs are not concentric) nothing is
+  moved and the warning says "cannot be made concentric without moving an end point". Arcs given by `radius` and `turn` are exact and never
+  moved. `spec.json` keeps the caller's text; the STEP file has the snapped arcs. Checked on the C4 bracket: before, `sheet.bend_tolerance` (axis
+  offset 0.003282 mm); after, no such finding and the bend radius within 3 um of 3 mm.
+* **Picture.** `preview` (default `iso`; `png` adds the front, top and right views; `none`) writes `<name>.png`, the sheet of `geometry_view` with
+  `color_by="none"` (`view.part_picture`: same renderer, grey, edges drawn, a chord error of at least 5e-4 of the diagonal, since a 1200 px picture needs no
+  finer mesh) next to the STEP without asking for a GLB; `inline_image` (default true) returns it as an image in the reply, as `geometry_view` does. About
+  0.2 s for a small part. A part the picture cannot be drawn for (more than 20000 faces, too many triangles, out of memory, the 120 s budget) still gives
+  the part, with a warning. `data.preview` is the picture's data, `null` for `none`. The picture does not change the STEP (same sha256 with `none`).
+* **Z up.** A part whose longest bounding-box side is Y and whose smallest is not Z is drawn lying on its side by every viewer: `warnings` says "Z is up in
+  the pictures: your part is longer in Y (X 60 x Y 100 x Z 80 mm): build it with Z up if you want it upright" (also in `geometry_view`).
+
 ## Not done
 
 Loft, sweep, threads (round 1 gaps that remain), polar patterns about an arbitrary axis, patterns of fillets or chamfers or of other patterns, mirror in an arbitrary plane, widening taper, outward or per-face shell thickness, rotated or scaled import, ellipse and spline path segments, the AP242 PMI read of slice S10.
