@@ -173,6 +173,9 @@ SCENARIO_MARKERS = (
     "986.67", "24.67", "49.33", "0.0560", "1.273", "0.03013", "3.155", "317 rpm", "0.299", "142 gcm", "37.1 kN", "4740",
     "414.1", "2183", "1553", "94 parts", "47 nets", "43×", "2.15 kohm", "47k", "NTC", "8016", "HTD", "63.66", "manway",
     "DN200", "1470", "294 mm", "30 kW", "S275", "70 kPa", "350.1", "150.6", "mezzanine", "crane", "45 degC", "90 degC",
+    # hold-out set 3 (H15..H21): the parts, numbers and names of those scenarios
+    "ecc83", "ECC83", "Net-(P2-P1)", "0.2032", "52.07", "320 V", "index plunger", "2.868", "15.5 coils", "AGV", "297.6", "0.45 K/W", "monorail",
+    "111.32", "gear pump", "861.5", "1138.5", "stage hoist", "987 W", "15.8 kJ", "adapter plate", "0.354 kg",
 )
 
 

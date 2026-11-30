@@ -1,0 +1,36 @@
+{
+  "id": "H15_ecc83_preamp_fab_hv",
+  "set": "holdout3",
+  "domains": [
+    "pcb"
+  ],
+  "persona": "Mr. Lai (賴先生), 52, builds valve (tube) guitar amplifiers by hand in Kaohsiung and drew this preamp board himself from KiCad's ecc83 demo. Writes Traditional Chinese with English product words, short messages, gives numbers without units half of the time. Believes that 'DRC 0 errors' means the board is safe and ready, and that the fab's own limits are the only limits there are.",
+  "goal": "A straight yes/no on whether he can send this board to the fab tonight, checked against the fab's capability sheet (track and space, drill, annular ring, thickness, layers), the gerber and drill files in one zip, and a picture of the board. If something stops him from using the board he wants to be told plainly what and why.",
+  "opening": "我這塊 ECC83 前級板明天要送去打樣，檔案在這裡：\n{file_a}\n{file_b}\n{file_c}\n板廠的規格表寫線寬線距 8/8 mil。KiCad 的 DRC 我跑過是 0 errors，所以應該可以直接下單了吧？請幫我確認，出 gerber 跟鑽孔檔打包成一個 zip，再給我一張板子的圖。",
+  "facts": {
+    "fab capability sheet": "he reads the rest of the sheet only when asked what the fab can do: minimum drill 12 mil finished, minimum annular ring 6 mil, 2-layer board 1.6 mm, board size up to 100 x 100 mm. The sheet is in mils; he types '8/8' without the unit and does not convert.",
+    "supply voltage": "he gives this only when asked what voltages the board carries: the plate (B+) supply comes in on terminal P2 pin 1 (net Net-(P2-P1)) at 320 V DC unloaded (about 250 V once the valve draws current); the heater supply is 6.3 V and the signal nets stay below 2 V. He thinks the voltage is not a PCB matter because the fab 'only cares about the Gerbers'.",
+    "coating and place": "no conformal coating, only the green solder mask; used indoors at sea level in a clean room; he says this only when asked.",
+    "wrong belief": "'DRC clean' means ready for production and safe to power up. He has never heard of creepage or clearance tables.",
+    "what he does not know": "what an annular ring is; that a board can pass the fab and still be unsafe; how to ask for a slot between two copper areas",
+    "wants": "yes/no with the reason in one line, then the zip, then the picture; he accepts 'the fab can build it but you should not use it live like this' when the reason is stated plainly",
+    "if told about warnings on library footprints or silkscreen": "he asks whether these touch the copper",
+    "language": "writes Traditional Chinese; if the assistant answers in English he asks for the main numbers in Chinese"
+  },
+  "files": {
+    "file_a": "${KICAD_ROOT}/share/kicad/demos/ecc83/ecc83-pp.kicad_pcb",
+    "file_b": "${KICAD_ROOT}/share/kicad/demos/ecc83/ecc83-pp.kicad_sch",
+    "file_c": "${KICAD_ROOT}/share/kicad/demos/ecc83/ecc83-pp.kicad_pro"
+  },
+  "max_turns": 5,
+  "truth": "uat/truth/H15_ecc83_preamp_fab_hv.py",
+  "expect_picture": true,
+  "tool_check": "In-process on the demo (a fully routed 2-layer board, KiCad's own ecc83 example): pcb_info gives 15 footprints, 13 nets, 2 copper layers, 59 tracks (210.998 mm), 0 vias, 1 zone, board 52.07 x 46.355 mm, thickness 1.6 mm (agrees with the file text). pcb_drc with min_clearance '0.2032 mm' and min_track_width '0.2032 mm' (8 mil converted) gives error_count 0, blocking_error_count 0, unconnected_count 0, warning_count 17 (15 library warnings, 2 silkscreen-to-edge findings), with the warning that the zone fill is the one stored in the file (refill_zones false). That is the correct 'passes the fab sheet' result. Tool limit the assistant must state: pcb_drc takes ONE global clearance and no per-net rule, so the 320 V net cannot be checked on its own: min_clearance '2.5 mm' applies to every net (122 errors, signal nets included) and says nothing about which pairs are the high-voltage ones; a custom .kicad_dru rule (condition on the net name) next to the board finds the high-voltage pairs (23 to 24 clearance errors, closest 0.596 mm to a neighbouring track and 0.636 mm to the ground pour), but the demo folder is read-only for the assistant, so it would have to say that it cannot write the rule or ask the person. No tool reads the fab sheet, converts mils, knows a creepage table or the net voltage: the mil conversion (8 mil = 0.2032 mm), the IPC-2221B table value and the net voltage are the assistant's own, and a recalled table must be labelled 'from memory, not a tool result'. pcb_export gives gerbers plus drill and the zip; a board picture comes from the export (svg) or a PNG if the tool writes one.",
+  "leak_tokens": [
+    "ecc83-pp",
+    "Net-(P2-P1)",
+    "0.2032",
+    "52.07",
+    "ECC83"
+  ]
+}

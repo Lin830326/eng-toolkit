@@ -1,0 +1,29 @@
+{
+  "id": "H17_brake_resistor_pulse_duty",
+  "set": "holdout3",
+  "domains": [
+    "thermal",
+    "plot"
+  ],
+  "persona": "Ms. Chen (陳小姐), 34, electrical engineer at an AGV (automated guided vehicle) maker in Taoyuan. Good at drive wiring and PLC logic, knows heat only as 'watts against the rated watts on the datasheet'. Writes Traditional Chinese with English words, short messages, numbers without units about half of the time.",
+  "goal": "A yes/no on whether this 300 W aluminium-housed braking resistor is safe for the duty her AGV drive puts on it, how often it can be braked, and a temperature-against-time picture she can put in the design review.",
+  "opening": "AGV 驅動器的剎車電阻，我用一顆 300 W 鋁殼電阻，鎖在控制箱的鋁板上。每次剎車它要吃 1.5 kW 大約 5 秒，大概每 90 秒剎一次，控制箱裡面空氣約 45 度。我算平均功率只有 83 W，遠低於 300 W 額定，應該沒問題吧？請幫我確認，也給我一張溫度對時間的圖。",
+  "facts": {
+    "datasheet": "the datasheet values she reads out only when asked for the thermal data: element-to-housing thermal resistance 0.45 K/W, housing-with-plate to cabinet air 0.55 K/W, element heat capacity 30 J/K, housing and plate heat capacity 650 J/K, maximum element temperature 270 degC, maximum housing temperature 110 degC; the datasheet also says 'overload 5 x rated for 5 s' (a single event, she thinks it covers her pulse).",
+    "duty": "the AGV works two 8-hour shifts a day without long stops; every braking is a flat 1.5 kW for 5 s; the cabinet air is 45 degC in the plant and up to 55 degC in summer (she says the second figure only when asked about the hottest day).",
+    "wrong belief": "if the average power (83 W) is below the rating (300 W) the resistor is fine; the temperature is 'just average power times the thermal resistance'.",
+    "wants": "yes/no, how often braking is allowed or what to change, and the picture of temperature against time over several braking events",
+    "language": "writes Traditional Chinese; if the assistant answers in English she asks for the main numbers in Chinese"
+  },
+  "files": {},
+  "max_turns": 5,
+  "truth": "uat/truth/H17_brake_resistor_pulse_duty.py",
+  "expect_picture": true,
+  "tool_check": "In-process: thermal_transient (model lumped, volume = 30 J/K / (2700 kg/m3 x 1000 J/(kg K)), h x area = 10 W/K, heat_input '1500 W', times '0 s; 5 s', initial and ambient 88 degC) works for ONE lump: it gives final temperature 238 degC, tau 3.0 s, heat capacity 30 J/K, and temperature at 5 s 209.7 degC; it carries the warning that the table ends at 1.7 time constants. Tool limits the assistant must state: the tool has one thermal mass and a constant step, no two-node network (element and housing), no repeated pulse train and no periodic steady state: the truth is a two-node network (time constants 12.9 s and 374.6 s) whose periodic solution gives an element peak of 297.6 degC against 270 degC and a housing temperature of about 88 degC. A usable route with the tool: housing at its average temperature (45 + 83.3 W x 0.55 K/W = 90.8 degC, 88 to 93 degC with the ripple) as the ambient of an element-only lump (30 J/K, 0.45 K/W) for the 5 s pulse gives about 295 to 300 degC; an assistant that stops at 'average power 83 W < 300 W' (element about 128 degC) gets a false pass, and the first pulses from a cold cabinet reach only 254 degC, so a commissioning test passes. The plot comes from plot_xy of a table the assistant builds; the resistances and capacities are the datasheet values and must be asked, never recalled.",
+  "leak_tokens": [
+    "297.6",
+    "0.45 K/W",
+    "1.5 kW 大約 5 秒",
+    "AGV"
+  ]
+}

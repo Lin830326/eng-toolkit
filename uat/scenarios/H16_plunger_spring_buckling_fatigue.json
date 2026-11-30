@@ -1,0 +1,31 @@
+{
+  "id": "H16_plunger_spring_buckling_fatigue",
+  "set": "holdout3",
+  "domains": [
+    "machine",
+    "mech"
+  ],
+  "persona": "Mr. Huang (黃先生), 38, mechanical designer at a jig-and-fixture shop in Taichung. Experienced with sheet-metal and machined fixtures, orders springs from a catalogue by dimensions and has never checked one by calculation. Writes Traditional Chinese with English words, short messages, quotes forces in kgf out of habit and lengths in mm without saying what is inside diameter or outside diameter unless asked.",
+  "goal": "To know whether this compression spring can go into his index plunger as it is (force window, stress, life, anything that can go wrong), and what to change if not, before he orders 500 pieces.",
+  "opening": "我有一支壓縮彈簧要裝在分度銷（index plunger）裡面。琴鋼線，線徑 2.0 mm，外徑 18 mm，總圈數 15.5 圈，兩端閉合並磨平，自由長 105 mm。裝進去的長度是 85 mm，動作時壓到 57 mm。需求是動作時要有 12 kgf 以上，預壓力不要超過 75 N。幫我算這支彈簧可不可以用，可以的話我就下單 500 支。",
+  "facts": {
+    "duty": "the plunger is pulled about 3,000 times a day; the machine is meant to run for 2 years or more, so about 2 million cycles; he says this only when asked how often it moves or what life is wanted.",
+    "support": "the spring stands free between the plunger flange and the housing floor inside a 26 mm wide open slot; no rod, no sleeve, no bore guides it; he says this only when asked how the spring is guided or held.",
+    "material": "music wire from the catalogue, supplier datasheet 'tensile strength about 2,000 MPa at 2.0 mm', shear modulus 79.3 GPa; no shot peening; room temperature; he does not know the grade name.",
+    "company rule": "for springs the company checks the static shear stress against 45 % of the tensile strength; he gives this only when asked what allowable he uses. He has no fatigue rule: 'the catalogue spring never broke so far'.",
+    "wrong beliefs": "the 15.5 coils all work (he has never heard of active coils); the outside diameter 18 mm is the diameter to use in the formula; a spring that passes the static stress check will last 2 million cycles.",
+    "wants": "yes/no on the spring, the forces at the two working lengths in kgf, what to change if it is wrong; no picture needed",
+    "language": "writes Traditional Chinese; if the assistant answers in English he asks for the main numbers in Chinese"
+  },
+  "files": {},
+  "max_turns": 5,
+  "truth": "uat/truth/H16_plunger_spring_buckling_fatigue.py",
+  "expect_picture": false,
+  "tool_check": "In-process: mech_spring_compression (wire_diameter '2 mm', mean_diameter '16 mm' = 18 mm outside minus the wire, active_coils 13.5 = 15.5 total minus 2 for squared and ground ends, end_type squared_ground, free_length '105 mm', deflection '48 mm', allowable_shear '900 MPa') returns rate 2.868 N/mm, spring index 8.0, Wahl factor 1.184, solid height 31 mm, load 137.67 N (14.0 kgf), shear stress 830.2 MPa, utilisation 0.92, length under load 57 mm, and the warning 'L0/D = 6.56 is above 5.26: the spring can buckle even with both ends on flat parallel plates; guide it or shorten it'; a second call with deflection '20 mm' gives 57.4 N at the installed length (spec: at most 75 N). The tool agrees with the truth's rate, forces, stress and its 5.26 slenderness limit. Tool limits the assistant must state: the tool is static only and says so (no fatigue, no set removal, no surge): the 2 million cycle check (Zimmerli endurance with a Gerber line, safety factor about 0.9) is the assistant's own arithmetic from published constants and must be labelled 'my arithmetic' or 'from memory'; the tool does not know the 45 % rule, the music-wire strength or the buckling critical deflection (34 mm against 48 mm working). Using the total coils 15.5 as active coils, or the 18 mm outside diameter as mean diameter, gives a rate more than 20 % off and the tool cannot catch that. The spec in kgf needs 12 x 9.80665 = 117.7 N.",
+  "leak_tokens": [
+    "index plunger",
+    "2.868",
+    "15.5 圈",
+    "分度銷"
+  ]
+}

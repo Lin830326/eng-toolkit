@@ -20,6 +20,7 @@ page and GLB that has no PNG of its own, so a judge can look at what the person 
 
 import argparse
 import fnmatch
+import functools
 import glob
 import json
 import os
@@ -48,6 +49,15 @@ PICTURES SHOWN TO YOU (image files you may open with the Read tool: the charts, 
 
 Write your next message exactly as this person would type it: short, natural, imperfect where realistic. You write in the language of your persona description and never change language, whatever language the assistant answers in. Answer what the assistant asked, and only that. React to what it actually said: push back if something looks wrong or confusing, ask for the picture or file if you wanted one and it did not show it. A bare file path in the assistant's reply is something you cannot open unless the same file is listed under PICTURES SHOWN TO YOU; if it is not listed, say you cannot see it. Never reveal that you are role-playing, never write the assistant's part. You cannot approve tools, install software or grant permissions: if asked, say you don't know how.
 If you now have what you wanted, or you are giving up, reply with exactly one line starting with <DONE> followed by satisfied or gave up and a short reason. Otherwise reply with only your message."""
+
+
+def expand_path(value):
+    """A scenario file path may start with ${KICAD_ROOT}: the KiCad install of this machine (environment KICAD_ROOT, else
+    %LOCALAPPDATA%/Programs/KiCad/10.0), so no scenario file holds a user's home directory."""
+    if "${KICAD_ROOT}" not in value:
+        return value
+    root = os.environ.get("KICAD_ROOT") or str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "KiCad" / "10.0")
+    return value.replace("${KICAD_ROOT}", Path(root).as_posix())
 
 
 def run(cmd, timeout, cwd=None):
@@ -232,7 +242,11 @@ def scenario_run(path, args):
         return re.sub(re.escape(data_root) + r"/[\w.\-]+", fix, text)
 
     # a relative path in `files` (e.g. uat/data/x.csv) means "inside this repository": make it absolute so stage() copies it to the inbox
-    spec["files"] = {k: ((ROOT / v).as_posix() if not Path(v).is_absolute() and (ROOT / v).exists() else v) for k, v in spec.get("files", {}).items()}
+    spec["files"] = {k: expand_path(v) for k, v in spec.get("files", {}).items()}
+    spec["files"] = {k: ((ROOT / v).as_posix() if not Path(v).is_absolute() and (ROOT / v).exists() else v) for k, v in spec["files"].items()}
+    # a fact may name a file as {key} (a file the person hands over only when asked): fill it like the opening, then stage it
+    spec["facts"] = {k: (functools.reduce(lambda s, kv: s.replace("{" + kv[0] + "}", kv[1]), spec["files"].items(), v) if isinstance(v, str) else v)
+                     for k, v in spec.get("facts", {}).items()}
     spec = json.loads(stage(json.dumps(spec, ensure_ascii=False)))
     opening = spec["opening"].format(**{k: v for k, v in spec.get("files", {}).items()})
     session = str(uuid.uuid4())

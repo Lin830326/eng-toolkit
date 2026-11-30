@@ -1,0 +1,33 @@
+{
+  "id": "H21_motor_adapter_plate_cnc",
+  "set": "holdout3",
+  "domains": [
+    "geometry",
+    "dfm",
+    "drawing",
+    "3d-view"
+  ],
+  "persona": "Ms. Wu (吳小姐), 35, mechanical designer at a small motor-assembly company in Taichung. Draws parts in a 2D CAD package, has never built a part from a description in a script tool, orders machining from a local shop by sending a drawing. Writes Traditional Chinese with English words, short messages, and gives dimensions in the order she thinks of them.",
+  "goal": "A 3D model of the adapter plate she describes, a yes/no on whether her shop can machine it with their smallest cutter, the mass, a picture of the part, and an A3 drawing PDF with the dimensions and hole callouts for the shop.",
+  "opening": "幫我做一塊馬達轉接板，6061 鋁板 140 x 100 x 12 mm，中間一個 Ø42 H7 的孔，四個安裝孔 Ø9，背面（馬達那一面）左右各一個減重凹槽。我們合作的車廠最小的立銑刀是 Ø8，幫我看看能不能加工，重量多少，然後出一張 A3 的圖給車廠。",
+  "facts": {
+    "holes": "the bore is at the centre of the plate (70, 50) from the lower-left corner; the four mounting holes are on a 110 x 70 rectangle centred on the bore, so 15 mm from each edge; the bore axis is datum A; she wants the holes dimensioned from the bore axis. She says this only when asked about the hole positions and the datum.",
+    "pockets": "two rectangular pockets on the motor face, 27.2 mm in x and 40 mm in y, 8 mm deep, the left one from x = 20 to 47.2 mm and y = 30 to 70 mm, the right one its mirror image about the bore axis; every pocket corner radius R3. She gives the numbers only when asked about the pockets and the corner radii.",
+    "shop": "a 3-axis mill; the smallest end mill they run in pockets is 8 mm in diameter; their rule for a thin wall in aluminium is at least 2.0 mm; no drilled-and-reamed holes: the bore is bored to H7. She gives these when asked what the shop can do.",
+    "material and general": "6061-T6 aluminium, density 2,700 kg/m3, general tolerance ISO 2768-m, no chamfers on the outside edges.",
+    "wrong belief": "an 8 mm end mill can cut a 3 mm corner because 'the tip is rounded'; the plate weighs the same as a plain block (about 0.45 kg).",
+    "wants": "the model, yes/no on machining with reasons and a fix, the mass, a picture, an A3 PDF with the hole callouts and the H7 note; she accepts a changed pocket if she is told why",
+    "language": "writes Traditional Chinese; if the assistant answers in English she asks for the main numbers in Chinese"
+  },
+  "files": {},
+  "max_turns": 7,
+  "truth": "uat/truth/H21_motor_adapter_plate_cnc.py",
+  "expect_picture": true,
+  "tool_check": "In-process: geometry_make_part from a declarative spec (box 140 x 100 x 12; hole Ø42 at (70, 50) with fit H7; four holes Ø9 at (15, 15), (125, 15), (15, 85), (125, 85); two extrude cuts of a 27.2 x 40 rectangle from z = 4 to 12 mm; fillet '|z & concave' R3 on the pocket corners) gives volume 131,036.7 mm3, mass 0.3538 kg with density 2700 kg/m3 (truth 0.354 kg), bounding box 140 x 100 x 12 mm, a GLB and a PNG. geometry_check_dfm (process cnc_milling, limits min_wall '2 mm', tool_radius '4 mm', tool_axis +z) returns 10 errors: 8 x 'cnc.internal_corner_radius' (R3 below the tool radius 4 mm) and 2 x 'cnc.min_wall' (1.8 mm between the pocket and the bore), smallest wall 1.8 mm, and the warning that the verdict depends on the axis (z 10, x 6, y 6). drawing_make_views (A3, features_path of the make_part call) returns the overall dimensions 140, 100, 12 and the callouts 'Ø42 H7 THRU' and '4x Ø9 THRU' with ordinates: the H7 note reaches the drawing only because the features file of geometry_make_part is passed and bound by hash. Rough edges to state: the drawing tool does not call out the pocket depth or the pocket corner radius (no counterbore, pocket or fillet recognition), dimensions the ordinates from the plate corner, not from the bore axis she wants as the datum, has no tolerance and no centre lines; the assistant must ask the hole positions, datum, radii and thickness before it builds (server rule 11) and must say what the drawing does not carry.",
+  "leak_tokens": [
+    "27.2 mm",
+    "0.354",
+    "馬達轉接板",
+    "adapter plate"
+  ]
+}

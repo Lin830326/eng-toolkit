@@ -129,7 +129,7 @@ def test_the_repository_scenarios_can_be_selected_by_glob():
     runner = load_runner()
     files = sorted((ROOT / "uat" / "scenarios").glob("*.json"))
     chosen, missing = runner.select_scenarios(files, "H*")
-    assert sorted(p.name.split("_")[0] for p in chosen) == sorted(f"H{i}" for i in range(1, 15)) and not missing
+    assert sorted(p.name.split("_")[0] for p in chosen) == sorted(f"H{i}" for i in range(1, 22)) and not missing
 
 
 def test_a_run_records_results_in_transcript_json_without_calling_a_model(tmp_path, monkeypatch):
