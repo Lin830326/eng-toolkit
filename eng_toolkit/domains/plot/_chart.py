@@ -220,22 +220,106 @@ def _legend_spot(choice: str, left: float, top: float, right: float, bottom: flo
     return best[1], best[2], best[3]
 
 
+def find_label_spot(width: float, spots: list[tuple[float, float, str]], frame: tuple[float, float, float, float],
+                    placed: list[tuple[float, float, float, float]], keep_clear_x: list[float] = ()) -> int | None:
+    """Index of the first candidate (x, baseline y, anchor) whose label box (``width`` x 12 px, 10 px above the baseline and 2 below)
+    lies inside ``frame``, overlaps no box in ``placed`` and, when ``keep_clear_x`` is given, has none of those x positions strictly
+    inside it (so a label is not struck through by another reference line); None when no candidate fits.  Candidates that also keep
+    clear of ``keep_clear_x`` win over earlier ones that do not."""
+    def fits(x: float, y: float, anchor: str, clear: bool) -> bool:
+        x0 = x - width if anchor == "end" else x
+        box = (x0, y - 10, x0 + width, y + 2)
+        if not (box[0] >= frame[0] and box[2] <= frame[2] and box[1] >= frame[1] and box[3] <= frame[3]):
+            return False
+        if any(a < box[2] and c > box[0] and b < box[3] and d > box[1] for a, b, c, d in placed):
+            return False
+        return not (clear and any(box[0] < v < box[2] for v in keep_clear_x))
+
+    for clear in ((True, False) if len(keep_clear_x) else (False,)):
+        for i, (x, y, anchor) in enumerate(spots):
+            if fits(x, y, anchor, clear):
+                return i
+    return None
+
+
 def place_label(cv: Canvas, text: str, spots: list[tuple[float, float, str]], frame: tuple[float, float, float, float],
                 placed: list[tuple[float, float, float, float]], warnings: list[str], what: str) -> bool:
     """Draw a reference-line label (font 11) at the first candidate (x, baseline y, anchor) whose box lies inside ``frame`` and
     overlaps no label placed before; warn when none fits."""
     width = text_width(text, 11)
-    for x, y, anchor in spots:
-        x0 = x - width if anchor == "end" else x
-        box = (x0, y - 10, x0 + width, y + 2)
-        if box[0] >= frame[0] and box[2] <= frame[2] and box[1] >= frame[1] and box[3] <= frame[3] and not any(
-            a < box[2] and c > box[0] and b < box[3] and d > box[1] for a, b, c, d in placed
-        ):
-            cv.text(x, y, text, size=11, anchor=anchor, role="ref")
-            placed.append(box)
-            return True
-    warnings.append(f"the label of {what} could not be placed inside the plot area without overlapping another label; it is left out")
-    return False
+    i = find_label_spot(width, spots, frame, placed)
+    if i is None:
+        warnings.append(f"the label of {what} could not be placed inside the plot area without overlapping another label; it is left out")
+        return False
+    x, y, anchor = spots[i]
+    x0 = x - width if anchor == "end" else x
+    cv.text(x, y, text, size=11, anchor=anchor, role="ref")
+    placed.append((x0, y - 10, x0 + width, y + 2))
+    return True
+
+
+VLINE_ROW = 13  # px between the baselines of staggered vline labels (box height 12 + 1 px gap)
+
+
+def vline_spots(xv: float, ptop: float, pbot: float) -> list[tuple[float, float, str]]:
+    """Candidate positions of a vertical-line label, best first: row 0 at the top (right of the line, then left), row 0 at the bottom, then
+    row 1 one ``VLINE_ROW`` further in at the top and at the bottom, and so on until the rows meet in the middle."""
+    spots = []
+    for k in range(max(1, int((pbot - ptop) // (2 * VLINE_ROW)) + 1)):
+        top_y, bot_y = ptop + 13 + k * VLINE_ROW, pbot - 4 - k * VLINE_ROW
+        spots += [(xv + 4, top_y, "start"), (xv - 4, top_y, "end"), (xv + 4, bot_y, "start"), (xv - 4, bot_y, "end")]
+    return spots
+
+
+def place_vline_label(cv: Canvas, texts: "Texts", label: str, xv: float, others: list[float], index: int, frame: tuple[float, float, float, float],
+                      placed: list[tuple[float, float, float, float]], warnings: list[str], value: float, info: list[dict]) -> None:
+    """Draw the label of the vertical line at ``xv`` at the first free spot (``vline_spots`` order), preferring spots no other line crosses.
+    If no spot is free at full width, retry with the text shortened (ellipsis) to 75 %, 50 % and 35 % of its width; only if that also fails
+    is the label left out (warning).  What was done is appended to ``info`` and, for a moved or shortened label, to ``warnings``."""
+    ptop, pbot = frame[1], frame[3]
+    spots = vline_spots(xv, ptop, pbot)
+    full = texts.fit(label, max((frame[2] - frame[0]) * 0.45, 40), 11, f"vline {index + 1} label")
+    shown, spot = full, find_label_spot(text_width(full, 11), spots, frame, placed, others)
+    if spot is None:
+        for share in (0.75, 0.5, 0.35):
+            cut, _ = fit(full, max(text_width(full, 11) * share, 33.0), 11)
+            spot = find_label_spot(text_width(cut, 11), spots, frame, placed, others)
+            if spot is not None:
+                shown = cut
+                break
+    if spot is None:
+        info.append({"value": value, "label": label, "shown": None, "row": None})
+        warnings.append(f"the label {label[:40]!r} of vline {value:g} could not be placed inside the plot area without overlapping another label; it is left out")
+        return
+    x, y, anchor = spots[spot]
+    width = text_width(shown, 11)
+    x0 = x - width if anchor == "end" else x
+    cv.text(x, y, shown, size=11, anchor=anchor, role="ref")
+    placed.append((x0, y - 10, x0 + width, y + 2))
+    row = spot // 4
+    info.append({"value": value, "label": label, "shown": shown, "row": row, "side": "bottom" if spot % 4 >= 2 else "top"})
+    if row:
+        warnings.append(f"the label {shown!r} of vline {value:g} was moved {row} row(s) {'up from the bottom' if spot % 4 >= 2 else 'down from the top'} so that it does not overlap its neighbours")
+    if shown != label:
+        warnings.append(f"the label of vline {value:g} was shortened to {shown!r} so that it does not overlap its neighbours (full text {label!r} in data.vline_labels)")
+
+
+def window_values(s: Series, kind: str, window: tuple[float, float], x_scale: str) -> np.ndarray:
+    """The y values of ``s`` that are drawn inside the x ``window``: the points inside it, plus for a line (step) the value where a segment
+    (the held level) crosses a window edge.  A line is straight in the drawn coordinates, so on a log x axis the crossing is interpolated in log10(x)."""
+    x, y = s.x, s.y
+    inside_ = (x >= window[0]) & (x <= window[1])
+    parts = [y[inside_]]
+    if kind in ("line", "step") and len(x) > 1:
+        t = np.log10(x) if x_scale == "log" else x
+        for edge in window:
+            e = math.log10(edge) if x_scale == "log" else edge
+            a, b = t[:-1], t[1:]
+            cross = ((a < e) & (b > e)) | ((a > e) & (b < e))
+            if cross.any():
+                ya, yb = y[:-1][cross], y[1:][cross]
+                parts.append(ya if kind == "step" else ya + (e - a[cross]) / (b[cross] - a[cross]) * (yb - ya))
+    return np.concatenate(parts)
 
 
 def series_stats(s: Series) -> dict:
@@ -313,7 +397,14 @@ def render_xy(chart: Chart) -> Rendered:
         extra = [v for v, _ in p.hlines] + ([p.band[0], p.band[1]] if p.band else []) + ([chart.point[1]] if chart.point is not None and pi == 0 else [])
         if chart.fill == "zero" or (any(kind_of[id(s)] == "stem" for s in left_series) and p.y_scale == "linear"):
             extra.append(0.0)
-        lo, hi = _extent([s.y for s in left_series], extra)
+        left_y = [s.y for s in left_series]
+        if chart.x_range is not None:  # the automatic y range follows the data inside the x window (a fixed y_range is used as given)
+            seen = [window_values(s, kind_of[id(s)], chart.x_range, chart.x_scale) for s in left_series]
+            if any(len(v) for v in seen):
+                left_y = [v for v in seen if len(v)]
+            else:
+                warnings.append("no data lie inside x_range; the automatic y range uses all data")
+        lo, hi = _extent(left_y, extra)
         what = f"panel {pi + 1} y axis" if n > 1 else "y axis"
         ax = make_axis(p.y_scale, lo, hi, y_target, p.y_range, param=p.y_range_param if p.y_range else left_series[0].y_param, what=what, margin=margin)
         seconds_axis(ax, p.y_label, what)
@@ -323,7 +414,11 @@ def render_xy(chart: Chart) -> Rendered:
         yaxes.append(ax)
         if right_series:
             zero2 = chart.fill == "zero" or any(kind_of[id(s)] == "stem" for s in right_series)
-            lo2, hi2 = _extent([s.y for s in right_series], [0.0] if zero2 else [])
+            right_y = [s.y for s in right_series]
+            if chart.x_range is not None:
+                seen2 = [window_values(s, kind_of[id(s)], chart.x_range, chart.x_scale) for s in right_series]
+                right_y = [v for v in seen2 if len(v)] or right_y
+            lo2, hi2 = _extent(right_y, [0.0] if zero2 else [])
             ax2 = make_axis("linear", lo2, hi2, y_target, None, param=right_series[0].y_param, what="right (y2) axis", margin=margin)
             seconds_axis(ax2, p.y2_label, "right (y2) axis")
             ax2.set_pixels(boxes[pi][1], boxes[pi][0])
@@ -408,6 +503,7 @@ def render_xy(chart: Chart) -> Rendered:
         cv.text(W / 2, PAD + TITLE_SIZE, texts.fit(chart.title, W - 2 * PAD, TITLE_SIZE, "title"), size=TITLE_SIZE, anchor="middle", weight="600")
 
     series_out = []
+    vline_info: list[dict] = []
     marked_out = None
     total_in = total_drawn = 0
     decimated_any = False
@@ -469,7 +565,9 @@ def render_xy(chart: Chart) -> Rendered:
                 mark_keep, mark_method, _ = thin_markers(s.x, s.y, px, py, left, ptop, pw, stems=kind == "stem")
             parts = [k for k in (line_keep, mark_keep) if k is not None]
             drawn = np.unique(np.concatenate(parts))
-            visible = int(np.count_nonzero((s.x >= x_axis.lo) & (s.x <= x_axis.hi) & (s.y >= ax.lo) & (s.y <= ax.hi)))
+            in_x = (s.x >= x_axis.lo) & (s.x <= x_axis.hi)
+            visible = int(np.count_nonzero(in_x & (s.y >= ax.lo) & (s.y <= ax.hi)))
+            outside_y = int(np.count_nonzero(in_x)) - visible  # points inside the x window that the y axis cuts off
             drawn_y = s.y[drawn]
             entry = {
                 "name": s.name, "column": s.label, "x_column": s.x_name, "axis": s.axis, "panel": pi + 1, "colour_index": colour, "dash": DASHES[dash] or "solid",
@@ -477,7 +575,8 @@ def render_xy(chart: Chart) -> Rendered:
                 "line_vertices": None if line_keep is None else int(len(line_keep)), "markers_drawn": None if mark_keep is None else int(len(mark_keep)),
                 "phase_unwrapped": s.meta.get("unwrapped"), "decimated": line_method is not None, "markers_thinned": mark_method is not None,
                 "method": "; ".join(m for m in (line_method, mark_method) if m) or "all points drawn",
-                "drawn_y_min": float(np.min(drawn_y)), "drawn_y_max": float(np.max(drawn_y)), "points_outside_axes": int(len(s.y)) - visible, **series_stats(s),
+                "drawn_y_min": float(np.min(drawn_y)), "drawn_y_max": float(np.max(drawn_y)), "points_outside_axes": int(len(s.y)) - visible,
+                "points_outside_x_window": int(len(s.y)) - int(np.count_nonzero(in_x)), "points_outside_y_axis": outside_y, **series_stats(s),
             }
             series_out.append(entry)
             total_in += len(s.y)
@@ -485,8 +584,10 @@ def render_xy(chart: Chart) -> Rendered:
             decimated_any |= line_method is not None
             if mark_method is not None:
                 warnings.append(f"marker plot thinned: {len(mark_keep)} of {len(s.y)} markers of {s.name[:40]!r} drawn ({mark_method})")
-            if len(s.y) - visible:
-                warnings.append(f"{len(s.y) - visible} of {len(s.y)} points of {s.name[:40]!r} lie outside the axis range and are clipped")
+            if outside_y:
+                warnings.append(f"{outside_y} of {len(s.y)} points of {s.name[:40]!r} lie inside the x range but outside the y axis range and are clipped")
+            if chart.x_range is not None and len(s.y) - int(np.count_nonzero(in_x)):
+                warnings.append(f"{len(s.y) - int(np.count_nonzero(in_x))} of {len(s.y)} points of {s.name[:40]!r} lie outside x_range and are not drawn")
             width_attr = [("stroke-width", num(LINE_WIDTH)), ("stroke-linejoin", "round"), ("stroke-linecap", "round")]
             if line_keep is not None:
                 lx, ly = px[line_keep], py[line_keep]
@@ -571,10 +672,8 @@ def render_xy(chart: Chart) -> Rendered:
                     warnings.append(f"vline {v:g} is outside the x range and is not visible")
                     continue
                 if label:
-                    xv = x_axis.px(v)
-                    shown = texts.fit(label, max(pw * 0.45, 40), 11, f"vline {i + 1} label")
-                    spots = [(xv + 4, ptop + 13, "start"), (xv - 4, ptop + 13, "end"), (xv + 4, pbot - 4, "start"), (xv - 4, pbot - 4, "end")]
-                    place_label(cv, shown, spots, frame_box, placed, warnings, f"vline {v:g}")
+                    others = [x_axis.px(u) for j, (u, _) in enumerate(chart.vlines) if j != i and x_axis.contains(u)]
+                    place_vline_label(cv, texts, label, x_axis.px(v), others, i, frame_box, placed, warnings, v, vline_info)
         # frame, ticks, labels
         cv.el("rect", [("x", num(left)), ("y", num(ptop)), ("width", num(pw)), ("height", num(pbot - ptop)), ("stroke-width", "1")], fill="none", stroke="frame")
         ticks = [f"M{num(left)} {num(ya.px(t))}h{-TICK_LEN}" for t in ya.ticks] + [f"M{num(x_axis.px(t))} {num(pbot)}v{TICK_LEN}" for t in x_axis.ticks]
@@ -657,6 +756,7 @@ def render_xy(chart: Chart) -> Rendered:
                        "rule": "lines and steps with more than 4 points per pixel of plot width keep the first, last, minimum and maximum point of each pixel column; "
                                "markers (scatter, stem, markers=true) above the same density keep one marker per occupied 2 x 2 px cell (larger cells beyond 20000 markers) plus the y extremes"},
         **({"marked_point": marked_out} if marked_out is not None else {}),
+        **({"vline_labels": vline_info} if vline_info else {}),
         "x_tick_labels_hidden_to_avoid_overlap": hidden_x, "truncated_text": texts.truncated, "element_id_prefix": pid,
         "layout": {"pad": PAD, "title_band": TITLE_BAND, "label_band": LABEL_BAND, "tick_len": TICK_LEN, "tick_gap": TICK_GAP, "tick_font": TICK_SIZE, "char_em": 0.6,
                    "panel_title_band": PANEL_TITLE_BAND, "panel_gap": PANEL_GAP, "legend_outside": bool(outside and legend_w)},

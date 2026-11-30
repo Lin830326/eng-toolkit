@@ -160,8 +160,13 @@ All positions follow from these, so a test can derive a pixel by hand (see `test
   marker centre inside + 1000 per reference or band label it would cover; ties: top right, top left, bottom right, bottom left —
   and outside to the right when it is taller than the plot or wider than half of it;
 * reference-line labels (font 11) are drawn outside the data clip group but inside the frame: an hline label right-aligned above its
-  line, else below it, else at the left above or below; a vline label right of the line at the top, else left of it, else at the
-  bottom; the first spot inside the frame that overlaps no earlier label is used, and a label that fits nowhere is left out with a warning;
+  line, else below it, else at the left above or below; the first spot inside the frame that overlaps no earlier label is used, and a
+  label that fits nowhere is left out with a warning.  A vline label tries, in this order, row 0 at the top (right of the line, then left),
+  row 0 at the bottom, then row 1 (13 px further in) at the top and at the bottom, and so on until the rows meet; spots that no other
+  vline crosses win over earlier spots that one crosses.  When no spot is free at full width, the text is shortened with an ellipsis to
+  75 %, 50 % and 35 % of its width (at least 33 px) and tried again; only then is the label left out with a warning.  A label that left
+  its first slot or was shortened is reported in a warning, and `data.vline_labels` lists per label `value`, `label`, `shown`, `row`
+  and `side` (`shown` is null when it was left out).  Test: `tests/test_plot_r6.py` (boxes recomputed by hand from the SVG text);
 * bars: each category band is plot width / categories, its bars fill the middle 80 %.
 
 Mapping, also in `plot_data.json` per axis: `px = origin_px + (v - min) * scale_px_per_unit` (linear) or
@@ -205,7 +210,14 @@ Bars are axis-aligned rectangles and are cut at the plot area grown by 4 px.
   at least 0 start at their minimum or at 0 (0..100 is not padded to -20..120, a time axis from 0 does not run from -500 s, the
   zero baseline of stems is the frame), data with a maximum of at most 0 end at their maximum or at 0.
 * Fixed ranges (`x_range`, `y_range`, `"min,max"`): kept exactly; ticks are the step multiples inside; points outside are clipped by
-  the clip path and counted (`points_outside_axes`, warning).  The two numbers are plain decimals (or `1e3` exponents) in the unit of
+  the clip path and counted (`points_outside_axes`, warning).  With a fixed `x_range` the *automatic* y range (left and right axis, in
+  `plot_xy` and `plot_panels`) is taken from the data inside the window only: the points inside it, plus for a line the value where a
+  segment crosses a window edge (interpolated; on a log x axis in log10 x), for a step the held level, nothing for scatter and stem
+  beyond the points.  Reference lines, the band, the marked point and the zero of fill or stems still count.  A fixed `y_range` is used
+  as given.  If no series has data inside the window the whole data decide and a warning says so.  Clipping is counted inside the
+  window: `data.series[i].points_outside_y_axis` (warning: "inside the x range but outside the y axis range"),
+  `points_outside_x_window` (warning: "outside x_range and are not drawn"); `points_outside_axes` is their sum.  Test:
+  `tests/test_plot_r6.py`.  The two numbers are plain decimals (or `1e3` exponents) in the unit of
   the axis; unit text is refused (`'0,10 s'`) with a message that says so and that the unit belongs in the axis label (the axis
   unit is not known to the tool, so a suffix could not be converted).  The same applies to `hlines`, `vlines`, `band` and `marker`.
 * `plot_xy` `marker="x,y,label"` rings one point (an operating point): a 7 px ring and a dot in the foreground colour, the label

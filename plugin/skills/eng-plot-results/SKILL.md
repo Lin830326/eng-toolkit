@@ -9,7 +9,7 @@ Load `eng-toolkit` too. The plot tools **draw the numbers they are given and che
 
 ## 1. Pin down the picture
 
-Which quantity against which (units), where the numbers come from, linear or log per axis, the range that matters, reference lines (cutoff, yield, allowable). The PNG is written by default and shown in the reply; `theme="print"` for reports. Not covered: contour, heat map, 3D, polar, pie, horizontal bars, date axes, fitting, PDF, log bars.
+Which quantity against which (units), source of the numbers, linear or log per axis, the range that matters, reference lines (cutoff, yield, allowable). The PNG is written by default and shown in the reply; `theme="print"` for reports. Not covered: contour, heat map, 3D, polar, pie, horizontal bars, date axes, fitting, PDF, log bars.
 
 ## 2. Choose the tool
 
@@ -35,15 +35,15 @@ Which quantity against which (units), where the numbers come from, linear or log
 - Inline: `series='[{"name":"gain","x":[1,10],"y":[0,-3]}]'`, plain numbers, equal lengths; bars take text categories in `x` and `"err"`. Inline series suit numbers from several tools.
 - **Units**: station CSVs are SI (N, N*m, m). Rescale with `y_factor` / `x_factor` (plotted = factor x column; `y2_factor` right axis; `plot_bar` `y_factor`; a fifth `|1e-3` field per `plot_panels` record): kN*m and mm = `y_factor=1e-3`, `x_factor=1000`; m3/s as m3/h = `x_factor=3600`. Ranges and `hlines` are then in plotted units; the label stays yours ("Moment (kN*m)"). Never retype a column as inline numbers.
 - A rise time (10-90 %): `vlines` at t10 and t90, not one line at the target.
-- Labels with unit: `x_label="Frequency (Hz)"`. `hlines="250,yield"`, `vlines="1000,cutoff"`, `band="-3,0,passband"`, `x_range`/`y_range="min,max"` and `marker` take plain numbers in axis units (`"-3 dB"` and `"0,10 s"` are refused; the unit goes in the label). `width`/`height` 200..2400 px (PNG always 1600 px wide).
-- **A seconds axis below 1 s gets SI-prefix tick labels** (ms, us); the tool rewrites "Time (s)" to "Time (s, ticks in ms)". Better: `x_factor=1000` and the label "Time (ms)".
+- Labels with unit: `x_label="Frequency (Hz)"`. `hlines="250,yield"`, `vlines="1000,cutoff"`, `band="-3,0,passband"`, `x_range`/`y_range="min,max"` and `marker` take plain numbers in axis units (`"-3 dB"` and `"0,10 s"` are refused; the unit goes in the label). `width`/`height` 200..2400 px (PNG 1600 wide).
+- **A seconds axis below 1 s gets SI-prefix tick labels** (ms, us), title "Time (s, ticks in ms)". Better: `x_factor=1000`, label "Time (ms)".
 
 ## 4. Run, then verify
 
-1. `ok` true; read `warnings` (clipping, padding, decimation, tick unit, scaling, left-out labels, unwrapping).
+1. `ok` true; read `warnings` (clipping, padding, decimation, tick unit, scaling, moved or shortened `vlines` labels, unwrapping).
 2. `values.points_drawn` vs `points_in` (bars: `bars_drawn`); dense lines are decimated, extremes kept.
 3. `data.series[i]`: `y_min`, `y_max`, `points_outside_axes`. Compare extremes with the source tool (max moment vs `w L^2/8`).
-4. `data.panels[k].axes.x` and `.y`: `scale`, `min`, `max`. Confirm log axes are log (a Bode on a linear x is a silent mistake). Fixed ranges count clipped points.
+4. `data.panels[k].axes.x` and `.y`: `scale`, `min`, `max`. Confirm log axes are log. Fixed ranges count clipped points. With `x_range` the automatic y range follows the window; `y_range` overrides.
 5. `unwrap_phase` runs `numpy.unwrap` in data order on every series named `*phase*` (x must ascend); prefer the tool's own unwrapped column (`<signal>.phase_unwrapped_deg` of `spice_simulate`).
 6. Histogram: `data.histogram` has `bin_edges`, `counts`, `values`, `below_first_edge`, `above_last_edge`; `sum(counts)` + outside = `values`. Quote edges from `bin_edges`, not ticks.
 
