@@ -105,15 +105,28 @@ def _limit(value: int, low: int, high: int, name: str) -> int:
     return value
 
 
-def _overrides(min_clearance: str, min_track_width: str) -> dict[str, float]:
+# parameter name -> KiCad custom-rule constraint (a via or pad "drill" in KiCad is the finished hole, so hole_size compares with it directly)
+_OVERRIDE_CONSTRAINTS = {
+    "min_clearance": "clearance",
+    "min_track_width": "track_width",
+    "min_drill": "hole_size",
+    "min_annular_ring": "annular_width",
+    "min_copper_edge_clearance": "edge_clearance",
+}
+
+
+def _overrides(min_clearance: str, min_track_width: str, min_drill: str = "", min_annular_ring: str = "", min_copper_edge_clearance: str = "") -> dict[str, float]:
     out: dict[str, float] = {}
-    for key, raw in (("clearance", min_clearance), ("track_width", min_track_width)):
+    given = {"min_clearance": min_clearance, "min_track_width": min_track_width, "min_drill": min_drill,
+             "min_annular_ring": min_annular_ring, "min_copper_edge_clearance": min_copper_edge_clearance}
+    for name, constraint in _OVERRIDE_CONSTRAINTS.items():
+        raw = given[name]
         if raw is None or str(raw).strip() == "":
             continue
-        value = parse_quantity(raw, name=f"min_{key}", dimension="length").to("millimeter").magnitude
+        value = parse_quantity(raw, name=name, dimension="length").to("millimeter").magnitude
         if not math.isfinite(value) or not 0.0 <= value <= 100.0:
-            raise ToolFailure("input.out_of_range", f"min_{key} must be from 0 mm to 100 mm", {"param": f"min_{key}"})
-        out[key] = float(value)
+            raise ToolFailure("input.out_of_range", f"{name} must be from 0 mm to 100 mm", {"param": name})
+        out[constraint] = float(value)
     return out
 
 
@@ -369,9 +382,12 @@ def drc(
     refill_zones: bool,
     max_violations: int,
     clearance_check: str = "",
+    min_drill: str = "",
+    min_annular_ring: str = "",
+    min_copper_edge_clearance: str = "",
 ) -> Computed:
     max_violations = _limit(max_violations, 0, MAX_LISTED, "max_violations")
-    overrides = _overrides(min_clearance, min_track_width)
+    overrides = _overrides(min_clearance, min_track_width, min_drill, min_annular_ring, min_copper_edge_clearance)
     check_value = _clearance_check_value(clearance_check)
     prep = program.prepare(
         handle,

@@ -92,6 +92,36 @@ async def test_min_track_width_override_is_a_custom_rule_we_write():
     assert violation_count(r, "track_width") == 3
 
 
+async def test_min_drill_override_compares_the_finished_hole_by_hand_numbers():
+    # clean.kicad_pcb: the via is drill 0.4 / size 0.8, the through-hole pad drill 0.6 / size 1.2; a KiCad drill is the finished hole
+    board = fixture("clean.kicad_pcb")
+    assert v(await call("pcb_drc", board_path=board, min_drill="0.4 mm"), "error_count") == 0  # 0.4 is not below 0.4
+    r = await call("pcb_drc", board_path=board, min_drill="0.5 mm")
+    assert violation_count(r, "drill_out_of_range") == 1 and v(r, "error_count") == 1  # only the via (0.4 < 0.5), not the pad (0.6)
+    row = next(x for x in r.data["violations"]["list"] if x["type"] == "drill_out_of_range")
+    assert (row["required_mm"], row["actual_mm"]) == (0.5, 0.4)
+    assert r.data["rule_set"]["overrides_mm"] == {"hole_size": 0.5}
+    assert violation_count(await call("pcb_drc", board_path=board, min_drill="0.7 mm"), "drill_out_of_range") == 2  # via and pad
+
+
+async def test_min_annular_ring_override_uses_half_of_size_minus_drill():
+    board = fixture("clean.kicad_pcb")  # via ring (0.8 - 0.4) / 2 = 0.2 mm, pad ring (1.2 - 0.6) / 2 = 0.3 mm
+    assert v(await call("pcb_drc", board_path=board, min_annular_ring="0.2 mm"), "error_count") == 0
+    r = await call("pcb_drc", board_path=board, min_annular_ring="0.25 mm")
+    assert violation_count(r, "annular_width") == 1  # the via only
+    row = next(x for x in r.data["violations"]["list"] if x["type"] == "annular_width")
+    assert (row["required_mm"], row["actual_mm"]) == (0.25, 0.2)
+    assert violation_count(await call("pcb_drc", board_path=board, min_annular_ring="0.35 mm"), "annular_width") == 2
+
+
+async def test_min_copper_edge_clearance_override_measures_to_the_copper_edge():
+    board = fixture("clean.kicad_pcb")  # outline 0..20 mm; the nearest copper to the lower edge is the via: 20 - 16 - 0.4 = 3.6 mm
+    assert v(await call("pcb_drc", board_path=board, min_copper_edge_clearance="3 mm"), "error_count") == 0
+    r = await call("pcb_drc", board_path=board, min_copper_edge_clearance="5 mm")
+    rows = [x for x in r.data["violations"]["list"] if x["type"] == "copper_edge_clearance"]
+    assert rows and min(x["actual_mm"] for x in rows) == pytest.approx(3.6) and all(x["required_mm"] == 5.0 for x in rows)
+
+
 async def test_min_clearance_override_moves_the_clearance_violation_in_and_out():
     board = fixture("clearance.kicad_pcb")
     assert violation_count(await call("pcb_drc", board_path=board, min_clearance="0.05 mm"), "clearance") == 0  # gap 0.1 > 0.05

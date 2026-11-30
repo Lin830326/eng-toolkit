@@ -33,7 +33,7 @@
 | `sphere` | body | `diameter`*、`at`（球心，預設原點）、`mode` |
 | `cone` | body | `diameter`*（底面）、`top_diameter`*（頂面，可為 `"0 mm"` 成為尖錐；與 `diameter` 相等就是圓柱）、`height`*、`at`（底面圓心，預設原點）、`axis`（預設 `"+z"`）、`mode` |
 | `extrude` | body | `plane`（`"xy"` 預設、`"xz"`、`"yz"`）、`offset`（沿平面法向移動，預設 `0 mm`）、`profile`*、`distance`*（沿法向，負值反向）、`taper`（0 到 45 deg，側壁沿拉伸方向內縮；不提供外擴，要外擴請從較寬的一端以負 `distance` 反向拉伸）、`mode` |
-| `import` | body | `file`*（`.step` `.stp` `.iges` `.igs` `.brep`，經 `JobHandle.input_file`，單位規則同 `geometry_measure`）、`at`（位移）、`mode`；檔案必須剛好一個實體 |
+| `import` | body | `file`*（`.step` `.stp` `.iges` `.igs` `.brep`，經 `JobHandle.input_file`，單位規則同 `geometry_measure`）、`at`（位移）、`mode`、`solid`（`only` 預設：檔案必須剛好一個實體；`largest`：多個實體時留下體積最大的，其餘丟棄並在警告寫出數量與體積；最大的兩個體積相同則拒絕）|
 | `revolve` | body | `plane`、`offset`、`profile`*、`axis`（平面的 `"u"` 或 `"v"` 軸，過平面原點，預設 `"v"`）、`angle`（預設 `360 deg`）、`mode` |
 | `hole` | 修改 | `at`*（入口點清單 `[[x, y, z], ...]`）、`axis`（鑽入方向，預設 `"-z"`）、`diameter`*、`depth`（長度或 `"thru"`，預設 `"thru"`；從入口算起）、`counterbore` `{diameter, depth}`、`countersink` `{diameter, angle}`（含角）、`thread`、`fit`（後兩者只是標註文字，不產生螺紋或公差幾何） |
 | `pattern` | 修改 | `of`*（較前面的 body 或 hole 的名稱）、`count`*（共幾個，含原件，2 到 256）、`step`（線性，每個再移 `[x, y, z]`）或 `angle`（環形，360 deg 為均分一圈，較小則首尾涵蓋該角）二擇一、`center`、`axis`（環形的軸，預設過原點、`"+z"`）；孔的陣列會宣告 `count × 原孔數` 個孔 |

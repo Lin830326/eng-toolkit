@@ -7,7 +7,7 @@ KiCad 電路板（`.kicad_pcb`）與原理圖（`.kicad_sch`）。`pcb_info` 用
 
 ```
 pcb_info(board_path=".../board.kicad_pcb")
-pcb_drc(board_path=".../board.kicad_pcb", min_clearance="0.2 mm", min_track_width="0.15 mm")
+pcb_drc(board_path=".../board.kicad_pcb", min_clearance="0.2 mm", min_track_width="0.15 mm", min_drill="0.3 mm", min_annular_ring="0.13 mm", min_copper_edge_clearance="0.3 mm")
 pcb_drc(board_path=".../board.kicad_pcb", clearance_check="2 mm")   # 量最小銅間距：低於 2 mm 的間距全部列出
 pcb_erc(schematic_path=".../main.kicad_sch")
 pcb_export(board_path=".../board.kicad_pcb", export="gerbers", layers="F.Cu,B.Cu,Edge.Cuts")

@@ -225,6 +225,7 @@ class Field:
     kind: str
     default: Any = REQUIRED
     default_text: str = ""  # shown after the type in the description when there is a default
+    hidden: bool = False  # accepted in a spec but left out of the tool description (a refusal message names it instead)
 
 
 def _list(rs: Resolver, raw: Any, pointer: str, count: int | None, shape: str) -> list:
@@ -521,6 +522,7 @@ KINDS: dict[str, Kind] = {
     "angle_open": Kind("A", _angle_kind(upper=math.pi, upper_open=True, words="above 0 and below 180 deg"), _angle_text),
     "axis": Kind("AXIS", _enum_kind(tuple(AXIS_VECTORS)), str),
     "mode": Kind("MODE", _enum_kind(brep.MODES), str),
+    "pick": Kind("PICK", _enum_kind(("only", "largest")), str),
     "plane": Kind("PLANE", _enum_kind(PLANES), str),
     "uv": Kind("UV", _enum_kind(("u", "v")), str),
     "depth": Kind("DEPTH", _parse_depth, lambda v: "thru" if v is None else _length_text(v)),
@@ -697,6 +699,7 @@ OPS: dict[str, OpDef] = {
         {
             "file": Field("path_text"),
             "at": Field("length3", _origin(), "origin"),
+            "solid": Field("pick", "only", '"only"', hidden=True),
             "mode": Field("mode", "add", '"add"'),
         },
         "the one solid of a STEP, IGES or BREP file (read in mm), moved by at",
@@ -787,7 +790,7 @@ def _profile_text() -> str:
 
 def grammar_text() -> str:
     """The spec grammar as compact text, generated from :data:`OPS` (the tool description embeds it)."""
-    used = {KINDS[f.kind].label for fields in [*(op.fields for op in OPS.values()), *PROFILES.values()] for f in fields.values()}
+    used = {KINDS[f.kind].label for fields in [*(op.fields for op in OPS.values()), *PROFILES.values()] for f in fields.values() if not f.hidden}
     types = "; ".join(f"{label} = {text}" for label, text in TYPES.items() if label in used)
     lines = [
         'The spec is a JSON object with "params" (name: expression, optional) and "features" (a list, at most '
@@ -799,7 +802,7 @@ def grammar_text() -> str:
         "Ops:",
     ]
     for name, op in OPS.items():
-        fields = ", ".join(_field_text(f, spec) for f, spec in op.fields.items())
+        fields = ", ".join(_field_text(f, spec) for f, spec in op.fields.items() if not spec.hidden)
         lines.append(f"- {name} ({op.role}): {fields}. {op.summary[0].upper()}{op.summary[1:]}.")
     lines.append(f"Profiles: {_profile_text()} (a rect's at is its minimum corner unless centered).")
     terms = " ".join(brep.EDGE_TERMS)
@@ -1202,7 +1205,9 @@ class _Builder:
             raise _bad(pointer, "this build has no way to read model files, so import is not available here", [])
         try:
             path, digest = self.open_file(feature.args["file"], pointer)
-            solid = brep.import_solid(path, feature.args["at"], param=pointer)
+            notes: list[str] = []
+            solid = brep.import_solid(path, feature.args["at"], param=pointer, which=feature.args["solid"], notes=notes)
+            self.warnings.extend(f"feature {feature.index} '{feature.name}': {note}" for note in notes)
         except ToolFailure as exc:
             details = {k: v for k, v in exc.details.items() if k != "field"}
             raise ToolFailure(exc.family, exc.message, {**details, "pointer": pointer}) from exc

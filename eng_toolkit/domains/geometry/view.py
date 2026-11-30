@@ -221,7 +221,7 @@ FOCUS_PANEL_MAX_LABELS = 12  # faces whose id is written in the close-up
 FOCUS_LABEL_CANDIDATES = 40  # points of a face tried (nearest the middle of the frame first) until one is seen
 MAX_MARKERS = 30  # rings drawn at finding points; the first MARKER_LABELS also carry the finding id
 MARKER_LABELS = 12
-MARKER_LABELS_PER_RULE = 3
+MARKER_LABELS_PER_RULE = 6
 MARKER_RGB = (20, 20, 24)
 
 
