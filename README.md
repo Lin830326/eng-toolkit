@@ -2,9 +2,19 @@
 
 [English](README.md) | [繁體中文](README.zh-TW.md)
 
-**Engineering tools an AI agent can call.** eng-toolkit is an MCP (Model Context Protocol) server that wraps
-permissively licensed open-source engineering engines. Every result carries units, can be reproduced, and names its
-source.
+[![Python >=3.12](https://img.shields.io/badge/Python-%3E%3D3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![MCP 20 Domains](https://img.shields.io/badge/MCP-20%20Domains-1f2937)](docs/tools/toolkit.md)
+[![Units Gate](https://img.shields.io/badge/Units-Pint%20Strict%20Gate-0b7285)](pyproject.toml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
+[![State-Loop Ecosystem](https://img.shields.io/badge/Ecosystem-State--Loop%20%C3%97%20A--Lang%20%CE%A9-118d4f)](https://github.com/Lin830326/state-loop)
+
+**Engineering tools an AI agent can call.** eng-toolkit is a deterministic, LLM-free MCP (Model Context Protocol) gateway across **20 engineering domains** that wraps permissively licensed open-source engines. Every result carries units, is reproducible (`sha256` inputs & artifacts), and names its source.
+
+**Paste into your coding agent to install & verify:**
+
+```text
+Clone https://github.com/Lin830326/eng-toolkit, run `uv sync` and `uv run eng-toolkit doctor`, then register `eng-toolkit` as a stdio MCP server so engineering calculations require explicit units and SHA-256 provenance.
+```
 
 > **Results are not engineering-approved.** Every output says `review_status: "unreviewed"`. A qualified engineer
 > must check a result before it is used for design or purchasing.
@@ -147,6 +157,17 @@ is edited. See [docs/adding-a-domain.md](docs/adding-a-domain.md) and the
 
 The same inputs give the same `inputs_hash`. Each call writes `inputs.json`, `result.json` and `manifest.json` under
 `ws/<job-id>/`.
+
+## Ecosystem: State-Loop × A-Lang Ω
+
+`eng-toolkit` is part of the local-first, deterministic AI engineering & governance suite led by **[`State-Loop`](https://github.com/Lin830326/state-loop)**:
+
+- **[`State-Loop`](https://github.com/Lin830326/state-loop)** — Flagship `State over Action` + `Dual-Loop` execution & governance kernel for Node.js >= 24 (`0` npm deps, `0.0%` prompt-injection ASR, `0.07s` / `0-token` replay, `1s` rollback)
+- **[`A-Lang Ω`](https://github.com/Lin830326/alang)** — Z3 formal-verification rule language & compiler emitting zero-dependency Python / TypeScript / Go / Rust / WASM
+- **[`Phycord`](https://github.com/Lin830326/phycord)** — Zero-trust multi-window guardrails, Ed25519 capability tokens, and sparse stage memory
+- **[`ui-geometry-audit`](https://github.com/Lin830326/ui-geometry-audit)** — Screenshot-free headless Chrome/Edge DOM geometry, fault-injection & A-Lang state auditor
+- **[`architect-skill`](https://github.com/Lin830326/architect-skill)** — High-stakes software architect skill with deterministic invariants and optional A-Lang Z3 offload
+- **[`gemini-cdp-chrome-mcp`](https://github.com/Lin830326/gemini-cdp-chrome-mcp)** — Zero-browser-token local Chrome CDP worker with A-Lang Z3 guardrails
 
 ## Contributing
 

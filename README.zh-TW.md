@@ -2,7 +2,19 @@
 
 [English](README.md) | [繁體中文](README.zh-TW.md)
 
-**AI 可調用的開源工程工具箱** — 一組 MCP (Model Context Protocol) server，把寬鬆授權的開源工程引擎包成 AI 代理可直接呼叫的工具，回傳**帶單位、可重現、附來源**的結構化結果。
+[![Python >=3.12](https://img.shields.io/badge/Python-%3E%3D3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![MCP 20 Domains](https://img.shields.io/badge/MCP-20%20Domains-1f2937)](docs/tools/toolkit.md)
+[![Units Gate](https://img.shields.io/badge/Units-Pint%20Strict%20Gate-0b7285)](pyproject.toml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue)](LICENSE)
+[![State-Loop Ecosystem](https://img.shields.io/badge/Ecosystem-State--Loop%20%C3%97%20A--Lang%20%CE%A9-118d4f)](https://github.com/Lin830326/state-loop)
+
+**AI 可調用的開源工程工具箱** — 涵蓋 **20 個工程領域**、不呼叫 LLM、零 API Key 的 MCP (Model Context Protocol) 閘道，把寬鬆授權的開源工程引擎包成 AI 代理可直接呼叫的工具，回傳**帶單位、可重現（附 `sha256` 輸入與產物雜湊）、附來源**的結構化結果。
+
+**一鍵貼給你的 Coding Agent 安裝並檢查健康狀態：**
+
+```text
+Clone https://github.com/Lin830326/eng-toolkit, run `uv sync` and `uv run eng-toolkit doctor`, then register `eng-toolkit` as a stdio MCP server so engineering calculations require explicit units and SHA-256 provenance.
+```
 
 > ⚠️ 所有輸出皆標示 `review_status: "unreviewed"`。本工具箱的結果是**未經工程核可**的估算，必須由合格工程師複核後才能用於設計或採購。
 
@@ -252,6 +264,17 @@ uv run eng-toolkit doctor
 ```
 
 新增領域：在 `eng_toolkit/domains/<name>/` 建一個 FastMCP 子 server 與 `DOMAIN = DomainInfo(...)`；領域與引擎都是**被發現的**，不用改任何共用清單：套件下有 `DOMAIN` 就會掛上閘道，領域自己的 `engines.py` 寫 `ENGINES = (Engine(...), ...)` 就會進授權登記表。清單見 [docs/adding-a-domain.md](docs/adding-a-domain.md)。每個工具用 `runner.run_tool` 包裝，輸入過 `units.parse_quantity`，就自動符合契約、落檔與來源紀錄。
+
+## 生態系工具矩陣：State-Loop × A-Lang Ω
+
+`eng-toolkit` 是由主角 **[`State-Loop`](https://github.com/Lin830326/state-loop)** 領軍的本地優先、確定性 AI 工程與治理工具鏈成員之一：
+
+- **[`State-Loop`](https://github.com/Lin830326/state-loop)** — 主角：Node.js >= 24 `State over Action` ＋ `Dual-Loop` 執行與治理核心（`0` npm 依賴、`0.0%` 注入攻破率、`0.07s / 0-token` 結晶、1 秒回滾）
+- **[`A-Lang Ω`](https://github.com/Lin830326/alang)** — Z3 形式驗證策略語言與編譯器（支援編譯為零依賴 Python / TS / Go / Rust / WASM）
+- **[`Phycord`](https://github.com/Lin830326/phycord)** — 多視窗零信任閘門、Ed25519 簽章權杖與階段切片記憶 MCP
+- **[`ui-geometry-audit`](https://github.com/Lin830326/ui-geometry-audit)** — 無截圖 0 依賴 DOM 幾何、故障注入與 A-Lang 狀態審計器
+- **[`architect-skill`](https://github.com/Lin830326/architect-skill)** — 高風險軟體架構師 Skill（含確定性不變量與選配 A-Lang Z3 卸載）
+- **[`gemini-cdp-chrome-mcp`](https://github.com/Lin830326/gemini-cdp-chrome-mcp)** — 零瀏覽器 Token 本地 Chrome CDP Worker 與 A-Lang Z3 防護
 
 ## 貢獻
 
