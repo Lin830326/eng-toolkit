@@ -1,0 +1,79 @@
+# eng-toolkit (`v0.0.1`)
+
+> Deterministic, LLM-free MCP (Model Context Protocol) engineering gateway across **20 domains** wrapping permissively licensed open-source engines. Every output requires explicit physical units (`pint`), returns a uniform Pydantic contract (`review_status: "unreviewed"`), and records SHA-256 `inputs_hash` + artifact provenance under `ws/<job-id>/`.
+
+## Core Guarantees
+
+- **Zero LLM calls / Zero API keys**: Pure deterministic computation (`toolkit_doctor` verifies `llm_free` status in the environment).
+- **Strict Units Gate (`eng_toolkit/units.py`)**: Quantities must carry units (e.g., `"100 mm"`); bare numbers are refused with `units.bare_number` and a JSON pointer in `error.details.param`.
+- **Uniform Return Contract (`eng_toolkit/contract.py`)**: Every tool returns `{ ok, value, values, artifacts, provenance, warnings, error, review_status }` (`review_status` is always `"unreviewed"` — qualified human engineer review is required before design or purchasing).
+- **License Policy Enforcement (`eng_toolkit/licenses.py`)**: In-process engines are strictly permissive (Apache, MIT, BSD, ISC, PSF; `cadquery-ocp-novtk` wraps LGPL-2.1 OCCT dynamically via optional `cad` extra). GPL tools (Gmsh, CalculiX, KiCad) run only as separate subprocesses; forbidden AGPL packages (`pymupdf`) fail `toolkit_doctor`.
+- **Auto-Discovered Domains (`eng_toolkit/domains/`)**: Any package exposing `DOMAIN` is mounted on the FastMCP gateway as `<domain>_<tool>` (max 6 tools per domain).
+
+## Quickstart Commands
+
+```bash
+# Install core (Apache/MIT/BSD dependencies via uv.lock)
+uv sync
+
+# Install full Python extras (CAD/B-Rep, Open3D scan, DXF/PDF drawing, PNG preview)
+uv sync --all-groups --extra scan --extra drawing --extra png
+
+# Environment, pint, and license policy audit (exit 0 = healthy)
+uv run eng-toolkit doctor
+
+# Start stdio MCP server (default)
+uv run eng-toolkit serve --transport stdio
+
+# Start streamable HTTP MCP server (requires ENG_TOOLKIT_READ_DIRS for file reads)
+uv run eng-toolkit serve --transport http --host 127.0.0.1 --port 8765
+
+# Run test suite
+uv run pytest -q
+```
+
+## Gateway Tools (`docs/tools/toolkit.md`)
+
+- `toolkit_list_tools`: Lists all installed domains, backing engine versions, license tiers, and tool names.
+- `toolkit_doctor`: Checks Python version, installed engine licenses vs metadata, workspace writability, `pint` self-test, and scans the environment for GPL/AGPL/unknown distributions.
+
+## 20 Engineering Domains (`docs/tools/<domain>.md`)
+
+- `calc`: Hydraulics — `calc_cylinder_force`, `calc_pipe_pressure_drop`, `calc_orifice_flow`, `calc_pump_power`, `calc_accumulator_precharge`, `calc_cylinder_speed`
+- `metrology`: ISO 286 limits & fits, fit search, 1-D stack-up, form error, position tolerance, scan check (`scan` extra for `metrology_check_scan`)
+- `geometry`: STEP/IGES/BREP measurement, JSON part builder, DFM check, format conversion, 3D views (`cad` extra)
+- `drawing`: Orthographic views (DXF/PDF/SVG/PNG), drawing read & convert (`drawing` extra; `png` extra for PNG; LibreDWG for DWG)
+- `control`: Poles/zeros, stability, time & frequency response, feedback, PID tuning, discretization
+- `digital`: Verilog synthesis, lint, equivalence checking (Yosys subprocess)
+- `dsp`: IIR/FIR filter design, spectra, filtering, sampling, correlation, windows
+- `electric`: Transformers, induction & PM/DC motors, 3-phase power, drive sizing, DC-DC converters
+- `fatigue`: Stress-life S-N, rainflow counting, strain-life, fracture growth, material data
+- `fem`: Tetrahedral meshing, linear static analysis, coloured result views (`cad` extra + Gmsh/CalculiX subprocesses)
+- `fluids`: Pipe networks, pump systems, open channels, compressible flow, water hammer surge, external flow
+- `machine`: Shafts, spur gears, weld groups, pressure vessels, belts, keys & splines
+- `mech`: Bolt check, bearing life, compression springs, beam bending
+- `optimize`: Constrained minimization, LP/MIP, root finding, curve fitting, sensitivity, DoE
+- `pcb`: Board info, DRC, ERC, Gerber/drill/position export (`kicad-cli` subprocess)
+- `plot`: Deterministic SVG/PNG charts (`plot_xy`, `plot_panels`, `plot_bar`; `png` extra for PNG)
+- `spice`: Operating point, DC/AC/transient simulation, netlist check, measurements (`ngspice` subprocess)
+- `structures`: 2D sections, trusses, plane frames, modal analysis, column buckling, stress states
+- `structures3d`: 3D space frames, modal analysis, linear buckling, thin plates, Winkler foundations
+- `thermal`: Conduction, heat exchangers, fins, transient conduction, radiation, convection
+
+## Canonical References
+
+- [README.md](README.md) & [README.zh-TW.md](README.zh-TW.md): Setup, MCP client wiring, and domain tables.
+- [docs/gateway/design.md](docs/gateway/design.md): Gateway validation, JSON pointer errors, and temperature unit rules.
+- [docs/adding-a-domain.md](docs/adding-a-domain.md): How to add a new auto-discovered domain and register its engine license.
+- [CONTRIBUTING.md](CONTRIBUTING.md) & [SECURITY.md](SECURITY.md): Clean-room policy and private vulnerability reporting.
+
+## Companion Ecosystem (State-Loop x A-Lang Omega)
+
+- [State-Loop (`state-loop`)](https://github.com/Lin830326/state-loop): Zero-dep Node.js >= 24 `State over Action` + `Dual-Loop` execution & governance kernel (CaMeL taint masking, `Worker --permission`, SHA-256 bridges, 1s rollback).
+- [A-Lang Omega (`alang`)](https://github.com/Lin830326/alang): Z3 formal-verification rule language & compiler emitting zero-dep Python, TypeScript, Go, Rust, and WASM.
+- [Phycord (`phycord`)](https://github.com/Lin830326/phycord): Zero-trust multi-window guardrails, Ed25519 capability tokens, and sparse stage memory in Go.
+- [Gemcast (`gemcast`)](https://github.com/Lin830326/gemcast): Local Chrome CDP worker with fail-closed DLP secret scanning and A-Lang Z3 guardrails.
+- [UI Geometry Audit (`ui-geometry-audit`)](https://github.com/Lin830326/ui-geometry-audit): Zero-dep screenshot-free headless Chrome/Edge DOM geometry & adversarial functional auditor.
+- [AGY Doctor (`agy-doctor`)](https://github.com/Lin830326/agy-doctor): Single-binary Go diagnostic toolkit & embedded MCP App governed by Z3 `doctor_gate`.
+- [Architect Skill (`architect-skill`)](https://github.com/Lin830326/architect-skill): High-stakes software architect skill with evidence grounding and optional A-Lang Z3 offload.
+- [A2A Verifiable Contract (`a2a-alang-contract`)](https://github.com/Lin830326/a2a-alang-contract): Community A2A v1.0 extension reference implementation with pure-Go Farkas proof certificates.

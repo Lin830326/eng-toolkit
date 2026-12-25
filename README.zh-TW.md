@@ -1,6 +1,6 @@
 # eng-toolkit
 
-[English](README.md) | [繁體中文](README.zh-TW.md)
+[English](README.md) | [繁體中文](README.zh-TW.md) | [llms.txt](llms.txt)
 
 [![Python >=3.12](https://img.shields.io/badge/Python-%3E%3D3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![MCP 20 Domains](https://img.shields.io/badge/MCP-20%20Domains-1f2937)](docs/tools/toolkit.md)
@@ -269,12 +269,14 @@ uv run eng-toolkit doctor
 
 `eng-toolkit` 是由主角 **[`State-Loop`](https://github.com/Lin830326/state-loop)** 領軍的本地優先、確定性 AI 工程與治理工具鏈成員之一：
 
-- **[`State-Loop`](https://github.com/Lin830326/state-loop)** — 主角：Node.js >= 24 `State over Action` ＋ `Dual-Loop` 執行與治理核心（`0` npm 依賴、`0.0%` 注入攻破率、`0.07s / 0-token` 結晶、1 秒回滾）
+- **[`State-Loop`](https://github.com/Lin830326/state-loop)** — 主角：Node.js >= 24 `State over Action` ＋ `Dual-Loop` 執行與治理核心（`0` npm 依賴、`0.0%` 注入攻破率、`0.07s / 0-token` 結晶、1 秒回滾、12 工具 MCP）
 - **[`A-Lang Ω`](https://github.com/Lin830326/alang)** — Z3 形式驗證策略語言與編譯器（支援編譯為零依賴 Python / TS / Go / Rust / WASM）
 - **[`Phycord`](https://github.com/Lin830326/phycord)** — 多視窗零信任閘門、Ed25519 簽章權杖與階段切片記憶 MCP
+- **[`Gemcast`](https://github.com/Lin830326/gemcast)** — 零瀏覽器 Token 本地 Chrome CDP Worker 與 Fail-Closed DLP / A-Lang Z3 防護（原 `gemini-cdp-chrome-mcp`）
 - **[`ui-geometry-audit`](https://github.com/Lin830326/ui-geometry-audit)** — 無截圖 0 依賴 DOM 幾何、故障注入與 A-Lang 狀態審計器
+- **[`AGY Doctor`](https://github.com/Lin830326/agy-doctor)** — 單檔 Go 環境健檢與內嵌 MCP App（受 Z3 `doctor_gate` 把關）
 - **[`architect-skill`](https://github.com/Lin830326/architect-skill)** — 高風險軟體架構師 Skill（含確定性不變量與選配 A-Lang Z3 卸載）
-- **[`gemini-cdp-chrome-mcp`](https://github.com/Lin830326/gemini-cdp-chrome-mcp)** — 零瀏覽器 Token 本地 Chrome CDP Worker 與 A-Lang Z3 防護
+- **[`a2a-alang-contract`](https://github.com/Lin830326/a2a-alang-contract)** — A2A v1.0 社群擴充參考實作（純 Go Farkas 證明憑證）
 
 ## 貢獻
 

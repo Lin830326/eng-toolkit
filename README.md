@@ -1,6 +1,6 @@
 # eng-toolkit
 
-[English](README.md) | [繁體中文](README.zh-TW.md)
+[English](README.md) | [繁體中文](README.zh-TW.md) | [llms.txt](llms.txt)
 
 [![Python >=3.12](https://img.shields.io/badge/Python-%3E%3D3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![MCP 20 Domains](https://img.shields.io/badge/MCP-20%20Domains-1f2937)](docs/tools/toolkit.md)
@@ -162,12 +162,14 @@ The same inputs give the same `inputs_hash`. Each call writes `inputs.json`, `re
 
 `eng-toolkit` is part of the local-first, deterministic AI engineering & governance suite led by **[`State-Loop`](https://github.com/Lin830326/state-loop)**:
 
-- **[`State-Loop`](https://github.com/Lin830326/state-loop)** — Flagship `State over Action` + `Dual-Loop` execution & governance kernel for Node.js >= 24 (`0` npm deps, `0.0%` prompt-injection ASR, `0.07s` / `0-token` replay, `1s` rollback)
+- **[`State-Loop`](https://github.com/Lin830326/state-loop)** — Flagship `State over Action` + `Dual-Loop` execution & governance kernel for Node.js >= 24 (`0` npm deps, `0.0%` prompt-injection ASR, `0.07s` / `0-token` replay, `1s` rollback, 12-tool MCP)
 - **[`A-Lang Ω`](https://github.com/Lin830326/alang)** — Z3 formal-verification rule language & compiler emitting zero-dependency Python / TypeScript / Go / Rust / WASM
 - **[`Phycord`](https://github.com/Lin830326/phycord)** — Zero-trust multi-window guardrails, Ed25519 capability tokens, and sparse stage memory
+- **[`Gemcast`](https://github.com/Lin830326/gemcast)** — Zero-browser-token local Chrome CDP worker with fail-closed DLP scanning and A-Lang Z3 guardrails (formerly `gemini-cdp-chrome-mcp`)
 - **[`ui-geometry-audit`](https://github.com/Lin830326/ui-geometry-audit)** — Screenshot-free headless Chrome/Edge DOM geometry, fault-injection & A-Lang state auditor
+- **[`AGY Doctor`](https://github.com/Lin830326/agy-doctor)** — Single-binary Go diagnostic toolkit & embedded MCP App governed by Z3 `doctor_gate`
 - **[`architect-skill`](https://github.com/Lin830326/architect-skill)** — High-stakes software architect skill with deterministic invariants and optional A-Lang Z3 offload
-- **[`gemini-cdp-chrome-mcp`](https://github.com/Lin830326/gemini-cdp-chrome-mcp)** — Zero-browser-token local Chrome CDP worker with A-Lang Z3 guardrails
+- **[`a2a-alang-contract`](https://github.com/Lin830326/a2a-alang-contract)** — Community A2A v1.0 extension reference implementation with pure-Go Farkas proof certificates
 
 ## Contributing
 
