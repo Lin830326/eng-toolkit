@@ -19,6 +19,20 @@ Clone https://github.com/Lin830326/eng-toolkit, run `uv sync` and `uv run eng-to
 > **Results are not engineering-approved.** Every output says `review_status: "unreviewed"`. A qualified engineer
 > must check a result before it is used for design or purchasing.
 
+| Scenario | Raw LLM Mental Math | `eng-toolkit` (`20` Domains, Zero LLM) |
+| :--- | :--- | :--- |
+| **Missing units** (`"bore": "100"`) | Guesses `mm` vs `in` silently | **Refused** (`ok: false`, `units.bare_number`, `error.details.param: "/bore"`) |
+| **Explicit units** (`"100 mm"`, `"50 mm"`, `"210 bar"`) | Unverifiable prose number | **`164.93 kN` push / `123.70 kN` pull**, `inputs_hash: "sha256:4e648141..."`, seal-friction warning |
+| **Dependency / GPL boundary** | Imports whatever is installed | **`86` permissive dists verified** (`toolkit_doctor`); GPL solvers isolated as subprocesses |
+
+```json
+// 1) Bare number -> refused with actionable JSON pointer
+{"ok": false, "error": {"family": "units.bare_number", "details": {"param": "/bore", "received": "100"}}}
+
+// 2) Unit-carrying -> deterministic Pint + provenance contract
+{"ok": true, "values": {"push_force": {"quantity": 164.93, "unit": "kilonewton"}, "pull_force": {"quantity": 123.70, "unit": "kilonewton"}}, "provenance": {"inputs_hash": "sha256:4e648141..."}, "review_status": "unreviewed"}
+```
+
 ## Why
 
 A language model that does engineering arithmetic in its head gets numbers wrong and cannot show where they came from.

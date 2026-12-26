@@ -18,6 +18,20 @@ Clone https://github.com/Lin830326/eng-toolkit, run `uv sync` and `uv run eng-to
 
 > ⚠️ 所有輸出皆標示 `review_status: "unreviewed"`。本工具箱的結果是**未經工程核可**的估算，必須由合格工程師複核後才能用於設計或採購。
 
+| 場景 | 傳統 LLM 心算 | `eng-toolkit`（`20` 個領域・零 LLM） |
+| :--- | :--- | :--- |
+| **缺少單位**（`"bore": "100"`） | 靜默亂猜 `mm` 或 `in` | **直接拒收**（`ok: false`、`units.bare_number`、`error.details.param: "/bore"`） |
+| **明確單位**（`"100 mm"`、`"50 mm"`、`"210 bar"`） | 不可溯源的文字數字 | **`164.93 kN` 推力 / `123.70 kN` 拉力**、`inputs_hash: "sha256:4e648141..."`、附密封摩擦警語 |
+| **相依授權邊界** | 隨意 `import` 本機套件 | **`86` 筆寬鬆授權套件通過健檢**（`toolkit_doctor`）；GPL 求解器嚴格隔離為子行程 |
+
+```json
+// 1) 裸數字 -> 立即拒收並回傳可修正的 JSON pointer
+{"ok": false, "error": {"family": "units.bare_number", "details": {"param": "/bore", "received": "100"}}}
+
+// 2) 帶單位輸入 -> 確定性 Pint 計算與 SHA-256 溯源契約
+{"ok": true, "values": {"push_force": {"quantity": 164.93, "unit": "kilonewton"}, "pull_force": {"quantity": 123.70, "unit": "kilonewton"}}, "provenance": {"inputs_hash": "sha256:4e648141..."}, "review_status": "unreviewed"}
+```
+
 各領域與工具列在下方的[領域與工具](#領域與工具)；每個領域是一個子 server，最多 6 個工具。
 
 ---
